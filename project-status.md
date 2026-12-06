@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-11-27 | By: @antigravity | Session: #27
+> Last updated: 2026-12-07 | By: @antigravity | Session: #28
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,12 @@
 ---
 
 ## Completed
+- ✅ **Bổ sung API Chi tiết Hồ sơ, Địa chỉ & Lịch sử Đơn hàng Người dùng cho Admin (Session #28 - Completed)**:
+  - Mở rộng [`UserProfileResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/dto/UserProfileResponse.java) bổ sung trường `createdAt` (kèm constructor nạp chồng tương thích ngược).
+  - Bổ sung truy vấn phân trang trong [`CustomerAddressRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/repository/CustomerAddressRepository.java) và [`OrderRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/repository/OrderRepository.java).
+  - Mở rộng [`UserService`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/service/UserService.java), [`UserServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/service/impl/UserServiceImpl.java) và [`UserController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/controller/UserController.java) với 3 endpoints: `GET /api/v1/admin/users/{userId}`, `GET /api/v1/admin/users/{userId}/addresses`, `GET /api/v1/admin/users/{userId}/orders`.
+  - Khởi tạo quyền `USER_VIEW_DETAIL`, `USER_ADDRESS_VIEW`, `USER_ORDER_VIEW` trong [`DataInitializer`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/DataInitializer.java), cập nhật [`api-spec.md`](file:///d:/HMP/sales-backend/api-spec.md) (Mục 12.5, 12.6, 12.7).
+  - Toàn bộ **524/524 tests pass 100%**.
 - ✅ **Phân hệ Quản lý Địa giới Hành chính 3 Cấp (Tỉnh/Huyện/Xã) & Tọa độ Địa chỉ Khách hàng (Session #27 - Completed)**:
   * **Mở rộng Thực thể & DTO Sổ Địa chỉ**:
     * Bổ sung 3 trường `province` (Tỉnh/Thành phố), `district` (Quận/Huyện), `ward` (Phường/Xã) vào thực thể [`CustomerAddress`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/entity/CustomerAddress.java) (`VARCHAR(100)`).

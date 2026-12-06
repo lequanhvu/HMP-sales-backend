@@ -2,6 +2,8 @@ package com.hmp.sales.feature.order.repository;
 
 import com.hmp.sales.feature.order.entity.Order;
 import com.hmp.sales.feature.order.entity.OrderStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
@@ -32,6 +34,15 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
      * @return Optional chứa đơn hàng
      */
     Optional<Order> findByIdAndCustomerIdAndIsDeletedFalse(Long id, Long customerId);
+
+    /**
+     * Lấy danh sách đơn hàng của một khách hàng có phân trang, sắp xếp mới nhất trước.
+     *
+     * @param customerId ID khách hàng
+     * @param pageable   thông tin phân trang
+     * @return trang đơn hàng chưa bị xóa mềm
+     */
+    Page<Order> findByCustomerIdAndIsDeletedFalseOrderByCreatedAtDesc(Long customerId, Pageable pageable);
 
     /**
      * Tìm các đơn hàng có trạng thái cụ thể và thời điểm xác nhận giá trước một mốc thời gian.

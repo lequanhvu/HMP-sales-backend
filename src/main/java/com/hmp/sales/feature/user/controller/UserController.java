@@ -5,7 +5,10 @@ import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.common.util.PaginationUtils;
 import com.hmp.sales.common.util.SecurityUtils;
 import com.hmp.sales.config.AppProperties;
+import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.dto.CreateManagerRequest;
+import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.dto.UserSearchRequest;
 import com.hmp.sales.feature.user.dto.UserStatusResponse;
 import com.hmp.sales.feature.user.dto.UserSummaryResponse;
@@ -14,6 +17,8 @@ import com.hmp.sales.feature.user.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -157,5 +162,54 @@ public class UserController {
         UserSummaryResponse response = userService.createManager(request, actorId);
         return ResponseEntity.status(201)
                 .body(ApiSuccessResponse.created("Tạo tài khoản Manager thành công.", response));
+    }
+
+    /**
+     * Lấy thông tin chi tiết hồ sơ của một người dùng theo ID.
+     *
+     * @param userId ID người dùng
+     * @return hồ sơ người dùng {@link UserProfileResponse}
+     */
+    @GetMapping("/users/{userId}")
+    public ResponseEntity<ApiSuccessResponse<UserProfileResponse>> getUserDetail(@PathVariable Long userId) {
+        return ResponseEntity.ok(ApiSuccessResponse.success(userService.getUserDetail(userId)));
+    }
+
+    /**
+     * Lấy danh sách địa chỉ đặt hàng của một người dùng có phân trang.
+     *
+     * @param userId ID người dùng
+     * @param page   chỉ số trang (mặc định từ cấu hình)
+     * @param size   kích thước trang (mặc định từ cấu hình)
+     * @return trang địa chỉ {@link AddressResponse}
+     */
+    @GetMapping("/users/{userId}/addresses")
+    public ResponseEntity<ApiSuccessResponse<PageResponse<AddressResponse>>> getUserAddresses(
+            @PathVariable Long userId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        int pageNumber = PaginationUtils.resolvePage(page, appProperties);
+        int pageSize = PaginationUtils.resolveSize(size, appProperties);
+        Pageable pageable = PageRequest.of(pageNumber, pageSize);
+        return ResponseEntity.ok(ApiSuccessResponse.success(userService.getUserAddresses(userId, pageable)));
+    }
+
+    /**
+     * Lấy lịch sử đơn hàng của một người dùng có phân trang.
+     *
+     * @param userId ID người dùng
+     * @param page   chỉ số trang (mặc định từ cấu hình)
+     * @param size   kích thước trang (mặc định từ cấu hình)
+     * @return trang đơn hàng {@link ManagerOrderSummaryResponse}
+     */
+    @GetMapping("/users/{userId}/orders")
+    public ResponseEntity<ApiSuccessResponse<PageResponse<ManagerOrderSummaryResponse>>> getUserOrders(
+            @PathVariable Long userId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        int pageNumber = PaginationUtils.resolvePage(page, appProperties);
+        int pageSize = PaginationUtils.resolveSize(size, appProperties);
+        Pageable pageable = PageRequest.of(pageNumber, pageSize);
+        return ResponseEntity.ok(ApiSuccessResponse.success(userService.getUserOrders(userId, pageable)));
     }
 }

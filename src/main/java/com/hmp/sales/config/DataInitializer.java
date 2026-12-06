@@ -234,6 +234,9 @@ public class DataInitializer implements ApplicationRunner {
             new Object[]{"ORDER_STATUS_UPDATE",       "ORDER",    "/api/v1/manager/orders/**/status",             "PATCH",  "Cập nhật trạng thái đơn hàng"},
             // --- USER module ---
             new Object[]{"USER_VIEW_ALL",             "USER",     "/api/v1/admin/users",                          "GET",    "Xem danh sách tài khoản người dùng"},
+            new Object[]{"USER_VIEW_DETAIL",          "USER",     "/api/v1/admin/users/{id}",                     "GET",    "Xem chi tiết hồ sơ người dùng"},
+            new Object[]{"USER_ADDRESS_VIEW",         "USER",     "/api/v1/admin/users/{id}/addresses",           "GET",    "Xem danh sách địa chỉ đặt hàng của người dùng"},
+            new Object[]{"USER_ORDER_VIEW",           "USER",     "/api/v1/admin/users/{id}/orders",              "GET",    "Xem lịch sử đơn hàng của người dùng"},
             new Object[]{"USER_LOCK",                 "USER",     "/api/v1/admin/users/{id}/lock",                "POST",   "Khóa tài khoản người dùng"},
             new Object[]{"USER_UNLOCK",               "USER",     "/api/v1/admin/users/{id}/unlock",              "POST",   "Mở khóa tài khoản người dùng"},
             new Object[]{"USER_DELETE",               "USER",     "/api/v1/admin/users/{id}",                     "DELETE", "Xóa mềm tài khoản người dùng"},
@@ -325,7 +328,7 @@ public class DataInitializer implements ApplicationRunner {
             "BRAND_VIEW_ALL", "BRAND_CREATE", "BRAND_UPDATE", "BRAND_LOCK", "BRAND_UNLOCK", "BRAND_DELETE",
             "UNIT_VIEW_ALL", "UNIT_CREATE", "UNIT_UPDATE", "UNIT_LOCK", "UNIT_UNLOCK", "UNIT_DELETE",
             "COLOR_VIEW_ALL", "COLOR_CREATE", "COLOR_UPDATE", "COLOR_LOCK", "COLOR_UNLOCK", "COLOR_DELETE",
-            "USER_VIEW_ALL", "USER_LOCK", "USER_UNLOCK", "USER_DELETE", "MANAGER_CREATE",
+            "USER_VIEW_ALL", "USER_VIEW_DETAIL", "USER_ADDRESS_VIEW", "USER_ORDER_VIEW", "USER_LOCK", "USER_UNLOCK", "USER_DELETE", "MANAGER_CREATE",
             "ORDER_VIEW_ALL", "ORDER_CALCULATE", "ORDER_CONFIRM", "ORDER_CANCEL_ANY", "ORDER_STATUS_UPDATE",
             "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN", "ORDER_UNDO_CANCEL_ANY",
             "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",

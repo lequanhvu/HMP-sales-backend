@@ -1,7 +1,12 @@
 package com.hmp.sales.feature.user.controller;
 
 import com.hmp.sales.common.exception.GlobalExceptionHandler;
+import com.hmp.sales.common.response.PageResponse;
+import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.order.entity.OrderStatus;
+import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.dto.CreateManagerRequest;
+import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.dto.UserSearchRequest;
 import com.hmp.sales.feature.user.dto.UserSummaryResponse;
 import com.hmp.sales.feature.user.entity.AuthProvider;
@@ -142,5 +147,48 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.message").value("Dữ liệu yêu cầu không hợp lệ."))
                 .andExpect(jsonPath("$.errors[0].field").value("email"))
                 .andExpect(jsonPath("$.errors[0].message").value("Định dạng email không hợp lệ"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/admin/users/{userId} - Trả về UserProfileResponse")
+    void getUserDetail_returns200() throws Exception {
+        UserProfileResponse profile = new UserProfileResponse(
+                10L, "Nguyễn Văn A", "a@example.com", "0987654321", "ACTIVE", "CUSTOMER", Instant.now());
+        when(userService.getUserDetail(10L)).thenReturn(profile);
+
+        mockMvc.perform(get("/api/v1/admin/users/10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statusCode").value(200))
+                .andExpect(jsonPath("$.data.userId").value(10))
+                .andExpect(jsonPath("$.data.fullName").value("Nguyễn Văn A"))
+                .andExpect(jsonPath("$.data.role").value("CUSTOMER"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/admin/users/{userId}/addresses - Trả về PageResponse<AddressResponse>")
+    void getUserAddresses_returns200() throws Exception {
+        AddressResponse addr = new AddressResponse(1L, "123 Lê Lợi", "TP.HCM", "Quận 1", "Bến Nghé", true, "ACTIVE", null, null);
+        PageResponse<AddressResponse> pageRes = PageResponse.from(new PageImpl<>(List.of(addr), PageRequest.of(0, 5), 1));
+        when(userService.getUserAddresses(any(), any())).thenReturn(pageRes);
+
+        mockMvc.perform(get("/api/v1/admin/users/10/addresses?page=0&size=5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statusCode").value(200))
+                .andExpect(jsonPath("$.data.result[0].addressId").value(1))
+                .andExpect(jsonPath("$.data.result[0].address").value("123 Lê Lợi"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/admin/users/{userId}/orders - Trả về PageResponse<ManagerOrderSummaryResponse>")
+    void getUserOrders_returns200() throws Exception {
+        ManagerOrderSummaryResponse order = new ManagerOrderSummaryResponse(
+                55L, null, "Nguyễn Văn A", "0987654321", OrderStatus.PENDING, 500000L, 0L, 500000L, Instant.now(), null);
+        PageResponse<ManagerOrderSummaryResponse> pageRes = PageResponse.from(new PageImpl<>(List.of(order), PageRequest.of(0, 4), 1));
+        when(userService.getUserOrders(any(), any())).thenReturn(pageRes);
+
+        mockMvc.perform(get("/api/v1/admin/users/10/orders?page=0&size=4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statusCode").value(200))
+                .andExpect(jsonPath("$.data.result[0].orderId").value(55));
     }
 }

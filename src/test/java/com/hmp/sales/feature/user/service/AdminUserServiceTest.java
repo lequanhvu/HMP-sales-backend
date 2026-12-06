@@ -2,15 +2,25 @@ package com.hmp.sales.feature.user.service;
 
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.response.PageResponse;
+import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.order.entity.Order;
+import com.hmp.sales.feature.order.entity.OrderStatus;
+import com.hmp.sales.feature.order.repository.OrderRepository;
 import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.service.impl.UserServiceImpl;
+import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.dto.CreateManagerRequest;
+import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.dto.UserStatusResponse;
 import com.hmp.sales.feature.user.dto.UserSummaryResponse;
+import com.hmp.sales.feature.user.entity.AddressStatus;
+import com.hmp.sales.feature.user.entity.CustomerAddress;
 import com.hmp.sales.feature.user.entity.Role;
 import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.entity.UserStatus;
+import com.hmp.sales.feature.user.repository.CustomerAddressRepository;
 import com.hmp.sales.feature.user.repository.RoleRepository;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,11 +28,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +61,12 @@ class AdminUserServiceTest {
     @Mock
     private StringRedisTemplate stringRedisTemplate;
 
+    @Mock
+    private CustomerAddressRepository customerAddressRepository;
+
+    @Mock
+    private OrderRepository orderRepository;
+
     private UserServiceImpl adminUserService;
 
     private User activeUser;
@@ -62,7 +80,9 @@ class AdminUserServiceTest {
                 userRepository,
                 roleRepository,
                 systemLogService,
-                stringRedisTemplate);
+                stringRedisTemplate,
+                customerAddressRepository,
+                orderRepository);
         customerRole = Role.builder()
                 .id(3)
                 .roleCode(RoleCode.CUSTOMER)
@@ -255,6 +275,83 @@ class AdminUserServiceTest {
             assertThatThrownBy(() -> adminUserService.createManager(request, 999L))
                     .isInstanceOf(BusinessRuleException.class)
                     .hasMessageContaining("đã được sử dụng");
+        }
+    }
+
+    @Nested
+    @DisplayName("Nghiệp vụ xem chi tiết, địa chỉ và đơn hàng của người dùng")
+    class UserDetailTests {
+
+        @Test
+        @DisplayName("Lấy thông tin chi tiết người dùng thành công")
+        void getUserDetail_Success() {
+            when(userRepository.findById(10L)).thenReturn(Optional.of(activeUser));
+
+            UserProfileResponse response = adminUserService.getUserDetail(10L);
+
+            assertThat(response.userId()).isEqualTo(10L);
+            assertThat(response.fullName()).isEqualTo("Nguyễn Văn A");
+            assertThat(response.email()).isEqualTo("vana@example.com");
+            assertThat(response.role()).isEqualTo("CUSTOMER");
+        }
+
+        @Test
+        @DisplayName("Ném ResourceNotFoundException khi không tìm thấy người dùng")
+        void getUserDetail_NotFound_ThrowsException() {
+            when(userRepository.findById(999L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> adminUserService.getUserDetail(999L))
+                    .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("Lấy danh sách địa chỉ đặt hàng có phân trang")
+        void getUserAddresses_Success() {
+            when(userRepository.findById(10L)).thenReturn(Optional.of(activeUser));
+            CustomerAddress addr = CustomerAddress.builder()
+                    .id(1L)
+                    .customer(activeUser)
+                    .addressLine("123 Lê Lợi")
+                    .province("TP.HCM")
+                    .district("Quận 1")
+                    .ward("Bến Nghé")
+                    .isDefault(true)
+                    .status(AddressStatus.ACTIVE)
+                    .isDeleted(false)
+                    .build();
+            PageRequest pageable = PageRequest.of(0, 5);
+            when(customerAddressRepository.findByCustomerIdAndIsDeletedFalseOrderByIsDefaultDescCreatedAtDesc(10L, pageable))
+                    .thenReturn(new PageImpl<>(List.of(addr), pageable, 1));
+
+            PageResponse<AddressResponse> result = adminUserService.getUserAddresses(10L, pageable);
+
+            assertThat(result.result()).hasSize(1);
+            assertThat(result.result().get(0).address()).isEqualTo("123 Lê Lợi");
+            assertThat(result.meta().totalElements()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("Lấy lịch sử đơn hàng của người dùng có phân trang")
+        void getUserOrders_Success() {
+            when(userRepository.findById(10L)).thenReturn(Optional.of(activeUser));
+            Order order = Order.builder()
+                    .id(55L)
+                    .customer(activeUser)
+                    .receiverName("Nguyễn Văn A")
+                    .receiverPhone("0987654321")
+                    .status(OrderStatus.PENDING)
+                    .totalAmount(500000L)
+                    .isDeleted(false)
+                    .build();
+            PageRequest pageable = PageRequest.of(0, 4);
+            when(orderRepository.findByCustomerIdAndIsDeletedFalseOrderByCreatedAtDesc(10L, pageable))
+                    .thenReturn(new PageImpl<>(List.of(order), pageable, 1));
+
+            PageResponse<ManagerOrderSummaryResponse> result = adminUserService.getUserOrders(10L, pageable);
+
+            assertThat(result.result()).hasSize(1);
+            assertThat(result.result().get(0).orderId()).isEqualTo(55L);
+            assertThat(result.meta().totalElements()).isEqualTo(1);
         }
     }
 }

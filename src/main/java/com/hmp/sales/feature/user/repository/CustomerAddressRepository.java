@@ -1,6 +1,8 @@
 package com.hmp.sales.feature.user.repository;
 
 import com.hmp.sales.feature.user.entity.CustomerAddress;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -23,6 +25,15 @@ public interface CustomerAddressRepository extends JpaRepository<CustomerAddress
      * @return danh sách các địa chỉ chưa bị xóa mềm
      */
     List<CustomerAddress> findByCustomerIdAndIsDeletedFalseOrderByIsDefaultDescCreatedAtDesc(Long customerId);
+
+    /**
+     * Lấy danh sách địa chỉ đang hoạt động của khách hàng có phân trang.
+     *
+     * @param customerId ID khách hàng sở hữu
+     * @param pageable   thông tin phân trang
+     * @return trang chứa các địa chỉ chưa bị xóa mềm
+     */
+    Page<CustomerAddress> findByCustomerIdAndIsDeletedFalseOrderByIsDefaultDescCreatedAtDesc(Long customerId, Pageable pageable);
 
     /**
      * Tìm một địa chỉ cụ thể theo ID và ID khách hàng sở hữu (đảm bảo tính cô lập dữ liệu).

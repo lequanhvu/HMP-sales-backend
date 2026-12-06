@@ -3212,6 +3212,30 @@ Because orders and audit records may reference users, the implementation must re
 }
 ```
 
+## 12.5 Get user detail
+
+```http
+GET /api/v1/admin/users/{userId}
+```
+
+Requires permission `USER_VIEW_DETAIL` (`ADMIN`). Returns `UserProfileResponse` including `createdAt`.
+
+## 12.6 Get user addresses (paginated)
+
+```http
+GET /api/v1/admin/users/{userId}/addresses?page=0&size=5
+```
+
+Requires permission `USER_ADDRESS_VIEW` (`ADMIN`). Returns `PageResponse<AddressResponse>`.
+
+## 12.7 Get user orders (paginated)
+
+```http
+GET /api/v1/admin/users/{userId}/orders?page=0&size=4
+```
+
+Requires permission `USER_ORDER_VIEW` (`ADMIN`). Returns `PageResponse<ManagerOrderSummaryResponse>`.
+
 ---
 
 # 13. Admin Manager-account APIs

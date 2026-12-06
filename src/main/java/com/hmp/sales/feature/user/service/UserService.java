@@ -1,10 +1,15 @@
 package com.hmp.sales.feature.user.service;
 
+import com.hmp.sales.common.response.PageResponse;
+import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.dto.CreateManagerRequest;
+import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.dto.UserSearchRequest;
 import com.hmp.sales.feature.user.dto.UserStatusResponse;
 import com.hmp.sales.feature.user.dto.UserSummaryResponse;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 /**
  * Service quản lý tài khoản người dùng dành cho Admin.
@@ -87,4 +92,30 @@ public interface UserService {
      *                                                              tại
      */
     UserSummaryResponse createManager(CreateManagerRequest request, Long actorId);
+
+    /**
+     * Lấy thông tin chi tiết hồ sơ của một người dùng theo ID.
+     *
+     * @param userId ID người dùng
+     * @return thông tin hồ sơ người dùng {@link UserProfileResponse}
+     */
+    UserProfileResponse getUserDetail(Long userId);
+
+    /**
+     * Lấy danh sách địa chỉ đặt hàng của một người dùng có phân trang.
+     *
+     * @param userId   ID người dùng
+     * @param pageable thông tin phân trang
+     * @return trang địa chỉ {@link AddressResponse}
+     */
+    PageResponse<AddressResponse> getUserAddresses(Long userId, Pageable pageable);
+
+    /**
+     * Lấy lịch sử đơn hàng của một người dùng có phân trang.
+     *
+     * @param userId   ID người dùng
+     * @param pageable thông tin phân trang
+     * @return trang đơn hàng {@link ManagerOrderSummaryResponse}
+     */
+    PageResponse<ManagerOrderSummaryResponse> getUserOrders(Long userId, Pageable pageable);
 }

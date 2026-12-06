@@ -2,23 +2,32 @@ package com.hmp.sales.feature.user.service.impl;
 
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.common.util.VietnameseStringUtils;
+import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.order.entity.Order;
+import com.hmp.sales.feature.order.repository.OrderRepository;
+import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.dto.CreateManagerRequest;
+import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.dto.UserSearchRequest;
 import com.hmp.sales.feature.user.dto.UserStatusResponse;
 import com.hmp.sales.feature.user.dto.UserSummaryResponse;
 import com.hmp.sales.feature.user.entity.AuthProvider;
+import com.hmp.sales.feature.user.entity.CustomerAddress;
 import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.entity.UserStatus;
+import com.hmp.sales.feature.user.repository.CustomerAddressRepository;
 import com.hmp.sales.feature.user.repository.RoleRepository;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.feature.user.service.UserService;
 import com.hmp.sales.feature.systemlog.service.SystemLogService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -51,16 +60,34 @@ public class UserServiceImpl implements UserService {
     private final RoleRepository roleRepository;
     private final SystemLogService systemLogService;
     private final StringRedisTemplate stringRedisTemplate;
+    private final CustomerAddressRepository customerAddressRepository;
+    private final OrderRepository orderRepository;
 
+    @Autowired
+    public UserServiceImpl(
+            UserRepository userRepository,
+            RoleRepository roleRepository,
+            SystemLogService systemLogService,
+            StringRedisTemplate stringRedisTemplate,
+            CustomerAddressRepository customerAddressRepository,
+            OrderRepository orderRepository) {
+        this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.systemLogService = systemLogService;
+        this.stringRedisTemplate = stringRedisTemplate;
+        this.customerAddressRepository = customerAddressRepository;
+        this.orderRepository = orderRepository;
+    }
+
+    /**
+     * Constructor tương thích ngược dành cho các unit test cũ.
+     */
     public UserServiceImpl(
             UserRepository userRepository,
             RoleRepository roleRepository,
             SystemLogService systemLogService,
             StringRedisTemplate stringRedisTemplate) {
-        this.userRepository = userRepository;
-        this.roleRepository = roleRepository;
-        this.systemLogService = systemLogService;
-        this.stringRedisTemplate = stringRedisTemplate;
+        this(userRepository, roleRepository, systemLogService, stringRedisTemplate, null, null);
     }
 
     // -------------------------------------------------------------------------
@@ -259,6 +286,44 @@ public class UserServiceImpl implements UserService {
                 "Admin tạo tài khoản Manager: " + request.email());
 
         return UserSummaryResponse.from(saved);
+    }
+
+    // -------------------------------------------------------------------------
+    // Xem chi tiết hồ sơ, địa chỉ và lịch sử đơn hàng của người dùng
+    // -------------------------------------------------------------------------
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public UserProfileResponse getUserDetail(Long userId) {
+        User user = findUserOrThrow(userId);
+        return UserProfileResponse.fromEntity(user);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<AddressResponse> getUserAddresses(Long userId, Pageable pageable) {
+        findUserOrThrow(userId);
+        Page<CustomerAddress> page = customerAddressRepository
+                .findByCustomerIdAndIsDeletedFalseOrderByIsDefaultDescCreatedAtDesc(userId, pageable);
+        return PageResponse.from(page.map(AddressResponse::fromEntity));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ManagerOrderSummaryResponse> getUserOrders(Long userId, Pageable pageable) {
+        findUserOrThrow(userId);
+        Page<Order> page = orderRepository
+                .findByCustomerIdAndIsDeletedFalseOrderByCreatedAtDesc(userId, pageable);
+        return PageResponse.from(page.map(ManagerOrderSummaryResponse::fromEntity));
     }
 
     // -------------------------------------------------------------------------
