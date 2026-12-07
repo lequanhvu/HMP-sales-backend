@@ -173,6 +173,7 @@ public class DataInitializer implements ApplicationRunner {
             new Object[]{"PRODUCT_VIEW",             "PRODUCT",  "/api/v1/products/**",                           "GET",    "Xem danh sách và chi tiết sản phẩm"},
             new Object[]{"PRODUCT_PRICE_VIEW",        "PRODUCT",  "/api/v1/products/price",                        "GET",    "Xem giá sản phẩm (quyền cấu hình được bởi Admin)"},
             new Object[]{"PRODUCT_CREATE",            "PRODUCT",  "/api/v1/manager/categories/**/products",       "POST",   "Tạo sản phẩm mới trong danh mục"},
+            new Object[]{"PRODUCT_MANAGER_VIEW",      "PRODUCT",  "/api/v1/manager/products/**",                  "GET",    "Xem chi tiết sản phẩm quản lý (gồm cả sản phẩm khóa)"},
             new Object[]{"PRODUCT_UPDATE",            "PRODUCT",  "/api/v1/manager/products/**",                  "PATCH",  "Cập nhật thông tin sản phẩm"},
             new Object[]{"PRODUCT_LOCK",              "PRODUCT",  "/api/v1/manager/products/**/lock",             "POST",   "Khóa sản phẩm"},
             new Object[]{"PRODUCT_UNLOCK",            "PRODUCT",  "/api/v1/manager/products/**/unlock",           "POST",   "Mở khóa sản phẩm"},
@@ -322,7 +323,7 @@ public class DataInitializer implements ApplicationRunner {
     private static final Set<String> ADMIN_PERMISSIONS = Set.of(
             "PRODUCT_VIEW", "PRODUCT_PRICE_VIEW",
             "PRODUCT_CATEGORY_VIEW", "PRODUCT_CATEGORY_CREATE", "PRODUCT_CATEGORY_UPDATE", "PRODUCT_CATEGORY_LOCK", "PRODUCT_CATEGORY_UNLOCK", "PRODUCT_CATEGORY_DELETE",
-            "PRODUCT_CREATE", "PRODUCT_UPDATE", "PRODUCT_LOCK", "PRODUCT_UNLOCK", "PRODUCT_DELETE",
+            "PRODUCT_CREATE", "PRODUCT_MANAGER_VIEW", "PRODUCT_UPDATE", "PRODUCT_LOCK", "PRODUCT_UNLOCK", "PRODUCT_DELETE",
             "PRODUCT_IMAGE_MANAGE", "PRODUCT_IMAGE_DELETE",
             "PRODUCT_VARIANT_CREATE", "PRODUCT_VARIANT_UPDATE", "PRODUCT_VARIANT_LOCK", "PRODUCT_VARIANT_UNLOCK", "PRODUCT_VARIANT_DELETE",
             "FEATURED_PRODUCT_VIEW_ALL", "FEATURED_PRODUCT_MANAGE", "FEATURED_PRODUCT_UPDATE", "FEATURED_PRODUCT_DELETE",
@@ -342,7 +343,7 @@ public class DataInitializer implements ApplicationRunner {
 
     private static final Set<String> MANAGER_PERMISSIONS = Set.of(
             "PRODUCT_VIEW", "PRODUCT_PRICE_VIEW",
-            "PRODUCT_CREATE", "PRODUCT_UPDATE", "PRODUCT_LOCK", "PRODUCT_UNLOCK", "PRODUCT_DELETE",
+            "PRODUCT_CREATE", "PRODUCT_MANAGER_VIEW", "PRODUCT_UPDATE", "PRODUCT_LOCK", "PRODUCT_UNLOCK", "PRODUCT_DELETE",
             "PRODUCT_IMAGE_MANAGE", "PRODUCT_IMAGE_DELETE",
             "PRODUCT_VARIANT_CREATE", "PRODUCT_VARIANT_UPDATE", "PRODUCT_VARIANT_LOCK", "PRODUCT_VARIANT_UNLOCK", "PRODUCT_VARIANT_DELETE",
             "FEATURED_PRODUCT_VIEW_ALL", "FEATURED_PRODUCT_MANAGE", "FEATURED_PRODUCT_UPDATE", "FEATURED_PRODUCT_DELETE",

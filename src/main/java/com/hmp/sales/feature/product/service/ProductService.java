@@ -53,6 +53,15 @@ public interface ProductService {
     ProductDetailResponse getProductDetail(Long productId);
 
     /**
+     * Lấy thông tin chi tiết sản phẩm theo ID dành cho Quản lý / Admin (bao gồm cả sản phẩm INACTIVE).
+     *
+     * @param productId ID sản phẩm cần lấy
+     * @return DTO chi tiết sản phẩm
+     * @throws ResourceNotFoundException nếu không tìm thấy
+     */
+    ProductDetailResponse getProductDetailForManager(Long productId);
+
+    /**
      * Tạo mới sản phẩm trong một danh mục, bao gồm khởi tạo biến thể ban đầu và ảnh có sẵn.
      * Thực hiện trong một transaction atomic.
      *

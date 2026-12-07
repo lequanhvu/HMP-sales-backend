@@ -13,6 +13,11 @@ spring:
       enabled: true
       max-file-size: 5MB
       max-request-size: 55MB
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    locations: classpath:db/migration
 
 # ------------------------------------------------------------------------------
 # Cấu hình Web Server (Tomcat)

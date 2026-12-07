@@ -314,7 +314,8 @@ class CategoryServiceImplTest {
                 .build();
 
         when(categoryRepository.findByIdAndIsDeletedFalse(10L)).thenReturn(Optional.of(rootCategory));
-        when(productRepository.findByCategoryIdAndIsDeletedFalse(eq(10L), any(Pageable.class)))
+        when(categoryRepository.findAllDescendantIds(10L)).thenReturn(List.of(10L, 20L, 30L));
+        when(productRepository.findByCategoryIdInAndIsDeletedFalse(eq(List.of(10L, 20L, 30L)), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(activeProduct, inactiveProduct)));
         when(permissionEvaluationService.canViewProductPrice()).thenReturn(true);
 

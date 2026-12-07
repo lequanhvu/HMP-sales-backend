@@ -153,7 +153,7 @@ public class UserServiceImpl implements UserService {
 
                 List<Predicate> keywordPredicates = new ArrayList<>();
                 if (!normalizedName.isEmpty()) {
-                    keywordPredicates.add(cb.like(cb.lower(root.get("fullNameUnaccent")),
+                    keywordPredicates.add(cb.like(root.get("fullNameUnaccent"),
                             "%" + normalizedName + "%"));
                 }
                 keywordPredicates.add(cb.like(cb.lower(root.get("email")),

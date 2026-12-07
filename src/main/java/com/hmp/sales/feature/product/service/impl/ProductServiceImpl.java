@@ -235,7 +235,7 @@ public class ProductServiceImpl implements ProductService {
             if (request.productName() != null && !request.productName().isBlank()) {
                 String normalizedProductName = VietnameseStringUtils.toUnaccentLowerCase(request.productName());
                 predicates.add(cb.like(
-                    cb.lower(root.get("productNameUnaccent")),
+                    root.get("productNameUnaccent"),
                     "%" + normalizedProductName + "%"
                 ));
             }
@@ -265,6 +265,15 @@ public class ProductServiceImpl implements ProductService {
     public ProductDetailResponse getProductDetail(Long productId) {
         boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
         Product product = findActiveProduct(productId);
+        return ProductDetailResponse.fromEntity(product, priceVisible);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(readOnly = true)
+    public ProductDetailResponse getProductDetailForManager(Long productId) {
+        boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
+        Product product = findProductOrThrow(productId);
         return ProductDetailResponse.fromEntity(product, priceVisible);
     }
 

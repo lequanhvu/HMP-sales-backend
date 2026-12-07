@@ -329,7 +329,15 @@ public class CategoryServiceImpl implements CategoryService {
     public CategoryProductsResponse getAllProductsByCategory(Long categoryId, Pageable pageable) {
         Category category = findActiveCategory(categoryId);
         Pageable resolvedPageable = (pageable != null) ? pageable : PageRequest.of(0, 20);
-        Page<Product> products = productRepository.findByCategoryIdAndIsDeletedFalse(categoryId, resolvedPageable);
+        if (resolvedPageable.getSort().isUnsorted()) {
+            resolvedPageable = PageRequest.of(resolvedPageable.getPageNumber(), resolvedPageable.getPageSize(),
+                    Sort.by(Sort.Direction.ASC, "id"));
+        }
+        List<Long> categoryIds = categoryRepository.findAllDescendantIds(categoryId);
+        if (categoryIds == null || categoryIds.isEmpty()) {
+            categoryIds = List.of(categoryId);
+        }
+        Page<Product> products = productRepository.findByCategoryIdInAndIsDeletedFalse(categoryIds, resolvedPageable);
         boolean priceVisible = permissionEvaluationService.canViewProductPrice();
         Page<ProductSummaryResponse> productDtos = products
                 .map(p -> ProductSummaryResponse.fromEntity(p, priceVisible));

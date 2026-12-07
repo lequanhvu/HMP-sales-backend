@@ -632,13 +632,18 @@ Recommended starting indexes:
 ```text
 User:            UX_User_Email
 User:            UX_User_Provider
+User:            idx_users_deleted_status_role (is_deleted, status, role_id)
+User:            idx_users_created_at (created_at DESC) WHERE is_deleted = false
+User:            idx_users_fullname_unaccent_trgm (GIN pg_trgm on full_name_unaccent) WHERE is_deleted = false
+User:            idx_users_email_lower_trgm (GIN pg_trgm on LOWER(email)) WHERE is_deleted = false
+User:            idx_users_phone_trgm (GIN pg_trgm on phone) WHERE is_deleted = false
 RefreshToken:    UX_RefreshToken_Hash
 RefreshToken:    IX_RefreshToken_User_ExpiresAt
 RefreshToken:    IX_RefreshToken_Family
 Category:        IX_Category_Parent_Status
-Product:         IX_Product_Category_Status
-Product:         IX_Product_Status
-Product:         IX_Product_Name (or full-text strategy later)
+Product:         idx_products_deleted_status_category (is_deleted, status, category_id)
+Product:         idx_products_brand_id (brand_id)
+Product:         idx_products_name_unaccent_trgm (GIN pg_trgm on product_name_unaccent) WHERE is_deleted = false
 Variant:         IX_ProductVariant_Product_Status
 FeaturedProduct: IX_FeaturedProduct_Status_Order (status, is_deleted, display_order, created_at)
 FeaturedProduct: UX_FeaturedProduct_Product (product_id, is_deleted)

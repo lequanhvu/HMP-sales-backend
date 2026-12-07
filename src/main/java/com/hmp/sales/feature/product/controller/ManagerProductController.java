@@ -62,6 +62,19 @@ public class ManagerProductController {
     }
 
     /**
+     * Lấy chi tiết sản phẩm theo ID dành cho Quản lý / Admin (bao gồm cả sản phẩm đang khóa INACTIVE).
+     *
+     * @param productId ID sản phẩm cần xem
+     * @return chi tiết sản phẩm
+     */
+    @GetMapping("/products/{productId}")
+    public ResponseEntity<ApiSuccessResponse<ProductDetailResponse>> getProductDetailForManager(
+            @PathVariable Long productId) {
+        ProductDetailResponse response = productService.getProductDetailForManager(productId);
+        return ResponseEntity.ok(ApiSuccessResponse.success("Lấy chi tiết sản phẩm thành công.", response));
+    }
+
+    /**
      * Tạo mới sản phẩm trong một thư mục/danh mục cụ thể bằng JSON payload.
      *
      * @param categoryId ID danh mục chứa sản phẩm
