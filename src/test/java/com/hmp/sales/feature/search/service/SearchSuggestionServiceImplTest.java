@@ -1,5 +1,6 @@
 package com.hmp.sales.feature.search.service;
 
+import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.feature.category.entity.Category;
 import com.hmp.sales.feature.category.entity.CategoryStatus;
 import com.hmp.sales.feature.category.repository.CategoryRepository;
@@ -11,8 +12,14 @@ import com.hmp.sales.feature.product.repository.BrandRepository;
 import com.hmp.sales.feature.product.repository.ProductRepository;
 import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.dto.SearchSuggestionResponse;
+import com.hmp.sales.feature.search.dto.UserSearchSuggestionResponse;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 import com.hmp.sales.feature.search.service.impl.SearchSuggestionServiceImpl;
+import com.hmp.sales.feature.user.entity.Role;
+import com.hmp.sales.feature.user.entity.RoleCode;
+import com.hmp.sales.feature.user.entity.User;
+import com.hmp.sales.feature.user.entity.UserStatus;
+import com.hmp.sales.feature.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -26,6 +33,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -260,6 +268,69 @@ class SearchSuggestionServiceImplTest {
             List<SearchSuggestionResponse> result = searchSuggestionService.getSuggestions("nam kim", SearchResourceType.PRODUCT, 10);
             assertThat(result).hasSize(1);
             assertThat(result.get(0).name()).isEqualTo("Tôn Nam Kim cách nhiệt");
+        }
+    }
+
+    @Nested
+    @DisplayName("Tests gợi ý tìm kiếm người dùng (Admin RAM Index)")
+    class UserSuggestionTests {
+
+        @Mock
+        private UserRepository userRepository;
+
+        private SearchSuggestionServiceImpl userAwareService;
+
+        @BeforeEach
+        void setUpUserIndex() {
+            Role customerRole = Role.builder().id(3).roleCode(RoleCode.CUSTOMER).build();
+            Role managerRole = Role.builder().id(2).roleCode(RoleCode.MANAGER).build();
+
+            User u1 = User.builder()
+                    .id(1L).fullName("Nguyễn Văn An").fullNameUnaccent("nguyen van an")
+                    .email("an.nguyen@gmail.com").phone("0912345678")
+                    .role(customerRole).status(UserStatus.ACTIVE).isDeleted(false).build();
+            User u2 = User.builder()
+                    .id(2L).fullName("Trần Thị Bình").fullNameUnaccent("tran thi binh")
+                    .email("binh.tran@company.vn").phone("0988777666")
+                    .role(managerRole).status(UserStatus.LOCKED).isDeleted(false).build();
+
+            when(userRepository.findAllActiveForSearchIndex()).thenReturn(List.of(u1, u2));
+            userAwareService = new SearchSuggestionServiceImpl(
+                    productRepository, categoryRepository, brandRepository, userRepository, null);
+            userAwareService.reloadAll();
+        }
+
+        @Test
+        @DisplayName("Tìm gợi ý user theo tên không dấu, email và số điện thoại")
+        void shouldMatchByNameEmailAndPhone() {
+            List<UserSearchSuggestionResponse> byName = userAwareService.getUserSuggestions("nguyen", 8);
+            assertThat(byName).hasSize(1);
+            assertThat(byName.get(0).userId()).isEqualTo(1L);
+
+            List<UserSearchSuggestionResponse> byEmail = userAwareService.getUserSuggestions("company.vn", 8);
+            assertThat(byEmail).hasSize(1);
+            assertThat(byEmail.get(0).userId()).isEqualTo(2L);
+
+            List<UserSearchSuggestionResponse> byPhone = userAwareService.getUserSuggestions("0912", 8);
+            assertThat(byPhone).hasSize(1);
+            assertThat(byPhone.get(0).userId()).isEqualTo(1L);
+        }
+
+        @Test
+        @DisplayName("Chặn truy vấn USER qua endpoint gợi ý công khai")
+        void shouldRejectUserTypeInPublicSuggestions() {
+            assertThatThrownBy(() -> userAwareService.getSuggestions("an", SearchResourceType.USER, 8))
+                    .isInstanceOf(BusinessRuleException.class);
+        }
+
+        @Test
+        @DisplayName("Đồng bộ chỉ mục RAM khi xóa mềm user")
+        void shouldRemoveUserOnDeleteInvalidation() {
+            userAwareService.handleInvalidation(new SearchIndexInvalidationEvent(
+                    SearchResourceType.USER, 1L, SearchIndexInvalidationEvent.Operation.DELETE));
+
+            List<UserSearchSuggestionResponse> result = userAwareService.getUserSuggestions("0912", 8);
+            assertThat(result).isEmpty();
         }
     }
 }

@@ -3044,9 +3044,8 @@ GET /api/v1/admin/users
 Filters:
 
 ```text
-name
-phone
-email
+keyword
+role
 status
 ```
 
@@ -3054,7 +3053,8 @@ status
 
 ```json
 {
-  "name": "Nguyen",
+  "keyword": "Nguyen",
+  "role": "CUSTOMER",
   "status": "ACTIVE",
   "page": 0,
   "size": 20
@@ -3235,6 +3235,14 @@ GET /api/v1/admin/users/{userId}/orders?page=0&size=4
 ```
 
 Requires permission `USER_ORDER_VIEW` (`ADMIN`). Returns `PageResponse<ManagerOrderSummaryResponse>`.
+
+## 12.8 Suggest users (Admin RAM search)
+
+```http
+GET /api/v1/admin/users/suggestions?keyword=nguyen&limit=7
+```
+
+Requires permission `USER_SUGGESTIONS_VIEW` (`ADMIN`). Returns `List<UserSearchSuggestionResponse>` (`userId`, `fullName`, `email`, `phone`, `role`, `status`) matched from the in-memory RAM index across name (unaccented & fuzzy), email, and phone.
 
 ---
 

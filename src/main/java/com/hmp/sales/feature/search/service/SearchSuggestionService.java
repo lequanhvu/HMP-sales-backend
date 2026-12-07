@@ -2,6 +2,7 @@ package com.hmp.sales.feature.search.service;
 
 import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.dto.SearchSuggestionResponse;
+import com.hmp.sales.feature.search.dto.UserSearchSuggestionResponse;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 
 import java.util.List;
@@ -22,6 +23,17 @@ public interface SearchSuggestionService {
      * @return danh sách các gợi ý khớp nhất
      */
     List<SearchSuggestionResponse> getSuggestions(String keyword, SearchResourceType type, int limit);
+
+    /**
+     * Lấy danh sách gợi ý tìm kiếm người dùng dành riêng cho Admin từ chỉ mục RAM.
+     * <p>
+     * Hỗ trợ khớp theo họ tên không dấu, email và số điện thoại.
+     *
+     * @param keyword từ khóa tìm kiếm (tối đa 50 ký tự)
+     * @param limit   số lượng kết quả tối đa (mặc định 7, tối đa 20)
+     * @return danh sách gợi ý người dùng phù hợp nhất
+     */
+    List<UserSearchSuggestionResponse> getUserSuggestions(String keyword, int limit);
 
     /**
      * Nạp lại toàn bộ chỉ mục tìm kiếm từ cơ sở dữ liệu vào bộ nhớ RAM.

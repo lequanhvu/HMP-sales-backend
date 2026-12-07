@@ -67,6 +67,10 @@ Khách hàng cần quản lý thông tin cá nhân (họ tên, số điện tho�
 
 ### Refactor Log
 
+#### 2026-12-07 | @antigravity
+- Nâng cấp `GET /api/v1/admin/users`: thay thế 3 tham số `name`, `phone`, `email` bằng 1 tham số `keyword` tìm `OR` trên `fullNameUnaccent`, `email`, `phone`, đồng thời bổ sung bộ lọc `role` (`RoleCode`) tại `UserSearchRequest` và `UserServiceImpl`.
+- Bổ sung `GET /api/v1/admin/users/suggestions` (quyền `USER_SUGGESTIONS_VIEW`, mặc định `limit = 7`), trả về `UserSearchSuggestionResponse` từ chỉ mục RAM trong `SearchSuggestionServiceImpl` và đồng bộ qua `SearchIndexInvalidationEvent` (`SearchResourceType.USER`).
+
 #### 2026-11-02 | @antigravity
 - Triển khai Step 1 Phase 4: Customer Profile APIs (`GET/PATCH /api/v1/me`) và Customer Address Book CRUD (`GET/POST/PATCH/DELETE /api/v1/me/addresses`).
 - Thêm `CustomerAddress`, `CustomerAddressRepository`, `UserProfileService`, `CustomerAddressService`, `MeController`.

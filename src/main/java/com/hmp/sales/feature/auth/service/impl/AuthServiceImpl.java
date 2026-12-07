@@ -12,6 +12,8 @@ import com.hmp.sales.feature.auth.service.JwtTokenService;
 import com.hmp.sales.feature.auth.service.RefreshTokenService;
 import com.hmp.sales.feature.auth.service.RefreshTokenService.RefreshTokenPair;
 import com.hmp.sales.feature.auth.util.CookieUtils;
+import com.hmp.sales.feature.search.dto.SearchResourceType;
+import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.entity.AuthProvider;
 import com.hmp.sales.feature.user.entity.Role;
@@ -24,6 +26,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +53,7 @@ public class AuthServiceImpl implements AuthService {
     private final RoleRepository roleRepository;
     private final AppProperties appProperties;
     private final SystemLogService systemLogService;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Khởi tạo service với các phụ thuộc cần thiết.
@@ -60,6 +65,30 @@ public class AuthServiceImpl implements AuthService {
      * @param roleRepository      repository vai trò (để lấy Role CUSTOMER)
      * @param appProperties       cấu hình ứng dụng (refreshExpirationDays)
      * @param systemLogService    service ghi nhật ký hệ thống
+     * @param eventPublisher      publisher phát sự kiện đồng bộ chỉ mục tìm kiếm RAM
+     */
+    @Autowired
+    public AuthServiceImpl(
+            GoogleAuthService googleAuthService,
+            JwtTokenService jwtTokenService,
+            RefreshTokenService refreshTokenService,
+            UserRepository userRepository,
+            RoleRepository roleRepository,
+            AppProperties appProperties,
+            SystemLogService systemLogService,
+            @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
+        this.googleAuthService = googleAuthService;
+        this.jwtTokenService = jwtTokenService;
+        this.refreshTokenService = refreshTokenService;
+        this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.appProperties = appProperties;
+        this.systemLogService = systemLogService;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * Constructor tương thích ngược cho unit test cũ.
      */
     public AuthServiceImpl(
             GoogleAuthService googleAuthService,
@@ -69,13 +98,8 @@ public class AuthServiceImpl implements AuthService {
             RoleRepository roleRepository,
             AppProperties appProperties,
             SystemLogService systemLogService) {
-        this.googleAuthService = googleAuthService;
-        this.jwtTokenService = jwtTokenService;
-        this.refreshTokenService = refreshTokenService;
-        this.userRepository = userRepository;
-        this.roleRepository = roleRepository;
-        this.appProperties = appProperties;
-        this.systemLogService = systemLogService;
+        this(googleAuthService, jwtTokenService, refreshTokenService, userRepository,
+                roleRepository, appProperties, systemLogService, null);
     }
 
     /**
@@ -212,6 +236,10 @@ public class AuthServiceImpl implements AuthService {
         log.info("Tạo tài khoản CUSTOMER mới cho email={}", payload.email());
         systemLogService.log(saved.getId(), "CUSTOMER_REGISTERED", "USER", saved.getId(),
                 "Khách hàng đăng ký tài khoản qua Google: " + AuditValueUtils.maskEmail(saved.getEmail()));
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new SearchIndexInvalidationEvent(
+                    SearchResourceType.USER, saved.getId(), SearchIndexInvalidationEvent.Operation.UPSERT));
+        }
         return saved;
     }
 

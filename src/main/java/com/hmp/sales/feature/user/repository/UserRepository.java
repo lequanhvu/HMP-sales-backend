@@ -88,4 +88,12 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
      */
     @Query("SELECT u FROM User u JOIN FETCH u.role WHERE u.role.roleCode = :roleCode AND u.isDeleted = false")
     List<User> findByRoleCode(@Param("roleCode") RoleCode roleCode);
+
+    /**
+     * Lấy toàn bộ người dùng chưa bị xóa mềm kèm vai trò để nạp chỉ mục tìm kiếm RAM.
+     *
+     * @return danh sách người dùng kèm vai trò
+     */
+    @Query("SELECT u FROM User u JOIN FETCH u.role WHERE u.isDeleted = false ORDER BY u.id DESC")
+    List<User> findAllActiveForSearchIndex();
 }

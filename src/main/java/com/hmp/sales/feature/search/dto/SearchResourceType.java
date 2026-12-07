@@ -17,6 +17,11 @@ public enum SearchResourceType {
     /**
      * Thương hiệu sản xuất (Hoa Sen, Đông Á, Nam Kim...).
      */
-    BRAND
+    BRAND,
+
+    /**
+     * Tài khoản người dùng trong hệ thống (chỉ phục vụ tìm kiếm nội bộ Admin).
+     */
+    USER
 }
 

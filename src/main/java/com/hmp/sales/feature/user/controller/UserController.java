@@ -6,15 +6,21 @@ import com.hmp.sales.common.util.PaginationUtils;
 import com.hmp.sales.common.util.SecurityUtils;
 import com.hmp.sales.config.AppProperties;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.search.dto.UserSearchSuggestionResponse;
+import com.hmp.sales.feature.search.service.SearchSuggestionService;
 import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.dto.CreateManagerRequest;
 import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.dto.UserSearchRequest;
 import com.hmp.sales.feature.user.dto.UserStatusResponse;
 import com.hmp.sales.feature.user.dto.UserSummaryResponse;
+import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.UserStatus;
 import com.hmp.sales.feature.user.service.UserService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,7 +28,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Collections;
+import java.util.List;
 
 /**
  * REST Controller quản lý tài khoản người dùng dành cho Admin.
@@ -31,62 +41,90 @@ import org.springframework.web.bind.annotation.*;
  * Controller chỉ xử lý HTTP concerns; business logic nằm trong
  * {@link UserService}.
  */
+@Validated
 @RestController
 @RequestMapping("/api/v1/admin")
 public class UserController {
 
     private final UserService userService;
     private final AppProperties appProperties;
+    private final SearchSuggestionService searchSuggestionService;
 
     /**
-     * Khởi tạo AdminUserController với UserService và AppProperties.
+     * Khởi tạo UserController với UserService, AppProperties và SearchSuggestionService.
      *
-     * @param userService   service xử lý nghiệp vụ quản trị người dùng
-     * @param appProperties cấu hình ứng dụng bao gồm phân trang từ application.yaml
+     * @param userService             service xử lý nghiệp vụ quản trị người dùng
+     * @param appProperties           cấu hình ứng dụng bao gồm phân trang từ application.yaml
+     * @param searchSuggestionService service gợi ý tìm kiếm tức thời từ bộ nhớ RAM
      */
     @Autowired
     public UserController(UserService userService,
-                          @Autowired(required = false) AppProperties appProperties) {
+                          @Autowired(required = false) AppProperties appProperties,
+                          @Autowired(required = false) SearchSuggestionService searchSuggestionService) {
         this.userService = userService;
         this.appProperties = appProperties;
+        this.searchSuggestionService = searchSuggestionService;
     }
 
     /**
-     * Khởi tạo AdminUserController đơn giản (dành cho unit test).
+     * Khởi tạo UserController đơn giản (dành cho unit test).
      *
      * @param userService service xử lý nghiệp vụ quản trị người dùng
      */
     public UserController(UserService userService) {
-        this(userService, null);
+        this(userService, null, null);
     }
 
     /**
      * Tìm kiếm và lọc danh sách người dùng với phân trang.
      * <p>
-     * Yêu cầu quyền {@code USER_LOCK} (quyền xem danh sách user).
+     * Yêu cầu quyền {@code USER_VIEW_ALL}.
      * Giá trị mặc định của {@code page} và {@code size} được nạp động từ file cấu hình {@code application.yaml}.
      *
-     * @param name   lọc theo tên (tùy chọn)
-     * @param phone  lọc theo số điện thoại (tùy chọn)
-     * @param email  lọc theo email (tùy chọn)
-     * @param status lọc theo trạng thái (tùy chọn)
-     * @param page   chỉ số trang (tùy chọn, mặc định từ app.pagination.default-page)
-     * @param size   kích thước trang (tùy chọn, mặc định từ app.pagination.default-page-size)
+     * @param keyword từ khóa tìm kiếm tổng hợp theo tên, email hoặc số điện thoại (tùy chọn)
+     * @param role    lọc theo vai trò (ADMIN, MANAGER, CUSTOMER) (tùy chọn)
+     * @param status  lọc theo trạng thái (tùy chọn)
+     * @param page    chỉ số trang (tùy chọn, mặc định từ app.pagination.default-page)
+     * @param size    kích thước trang (tùy chọn, mặc định từ app.pagination.default-page-size)
      * @return danh sách người dùng có phân trang theo cấu trúc chuẩn
      */
     @GetMapping("/users")
     public ResponseEntity<ApiSuccessResponse<PageResponse<UserSummaryResponse>>> listUsers(
-            @RequestParam(required = false) String name,
-            @RequestParam(required = false) String phone,
-            @RequestParam(required = false) String email,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) RoleCode role,
             @RequestParam(required = false) UserStatus status,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         int pageNumber = PaginationUtils.resolvePage(page, appProperties);
         int pageSize = PaginationUtils.resolveSize(size, appProperties);
-        UserSearchRequest request = new UserSearchRequest(name, phone, email, status, pageNumber, pageSize);
+        UserSearchRequest request = new UserSearchRequest(keyword, role, status, pageNumber, pageSize);
         Page<UserSummaryResponse> result = userService.searchUsers(request);
         return ResponseEntity.ok(ApiSuccessResponse.success(PageResponse.from(result)));
+    }
+
+    /**
+     * Gợi ý tìm kiếm người dùng tức thời từ bộ nhớ RAM dành cho Admin.
+     * <p>
+     * Yêu cầu quyền {@code USER_SUGGESTIONS_VIEW}.
+     *
+     * @param keyword từ khóa tìm kiếm theo tên, email hoặc số điện thoại (tối đa 50 ký tự)
+     * @param limit   số lượng gợi ý tối đa (mặc định 7, tối đa 20)
+     * @return danh sách gợi ý người dùng {@link UserSearchSuggestionResponse}
+     */
+    @GetMapping("/users/suggestions")
+    public ResponseEntity<ApiSuccessResponse<List<UserSearchSuggestionResponse>>> getUserSuggestions(
+            @RequestParam(required = false)
+            @Size(max = 50, message = "Từ khóa tìm kiếm không được vượt quá 50 ký tự")
+            String keyword,
+
+            @RequestParam(defaultValue = "7")
+            @Min(value = 1, message = "Số lượng gợi ý tối thiểu là 1")
+            @Max(value = 20, message = "Số lượng gợi ý tối đa là 20")
+            int limit) {
+        List<UserSearchSuggestionResponse> suggestions = searchSuggestionService != null
+                ? searchSuggestionService.getUserSuggestions(keyword, limit)
+                : Collections.emptyList();
+        return ResponseEntity.ok(ApiSuccessResponse.success(suggestions));
     }
 
     /**

@@ -22,9 +22,12 @@ import com.hmp.sales.feature.user.repository.CustomerAddressRepository;
 import com.hmp.sales.feature.user.repository.RoleRepository;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.feature.user.service.UserService;
+import com.hmp.sales.feature.search.dto.SearchResourceType;
+import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -62,6 +65,7 @@ public class UserServiceImpl implements UserService {
     private final StringRedisTemplate stringRedisTemplate;
     private final CustomerAddressRepository customerAddressRepository;
     private final OrderRepository orderRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
     public UserServiceImpl(
@@ -70,13 +74,29 @@ public class UserServiceImpl implements UserService {
             SystemLogService systemLogService,
             StringRedisTemplate stringRedisTemplate,
             CustomerAddressRepository customerAddressRepository,
-            OrderRepository orderRepository) {
+            OrderRepository orderRepository,
+            @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.systemLogService = systemLogService;
         this.stringRedisTemplate = stringRedisTemplate;
         this.customerAddressRepository = customerAddressRepository;
         this.orderRepository = orderRepository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * Constructor tương thích ngược dành cho các unit test cũ.
+     */
+    public UserServiceImpl(
+            UserRepository userRepository,
+            RoleRepository roleRepository,
+            SystemLogService systemLogService,
+            StringRedisTemplate stringRedisTemplate,
+            CustomerAddressRepository customerAddressRepository,
+            OrderRepository orderRepository) {
+        this(userRepository, roleRepository, systemLogService, stringRedisTemplate,
+                customerAddressRepository, orderRepository, null);
     }
 
     /**
@@ -87,7 +107,7 @@ public class UserServiceImpl implements UserService {
             RoleRepository roleRepository,
             SystemLogService systemLogService,
             StringRedisTemplate stringRedisTemplate) {
-        this(userRepository, roleRepository, systemLogService, stringRedisTemplate, null, null);
+        this(userRepository, roleRepository, systemLogService, stringRedisTemplate, null, null, null);
     }
 
     // -------------------------------------------------------------------------
@@ -126,17 +146,25 @@ public class UserServiceImpl implements UserService {
             // Luôn lọc user chưa bị xóa mềm
             predicates.add(cb.equal(root.get("isDeleted"), false));
 
-            if (request.name() != null && !request.name().isBlank()) {
-                String normalizedName = VietnameseStringUtils.toUnaccentLowerCase(request.name());
-                predicates.add(cb.like(cb.lower(root.get("fullNameUnaccent")),
-                        "%" + normalizedName + "%"));
+            if (request.keyword() != null && !request.keyword().isBlank()) {
+                String trimmedKeyword = request.keyword().trim();
+                String normalizedName = VietnameseStringUtils.toUnaccentLowerCase(trimmedKeyword);
+                String lowerEmail = trimmedKeyword.toLowerCase();
+
+                List<Predicate> keywordPredicates = new ArrayList<>();
+                if (!normalizedName.isEmpty()) {
+                    keywordPredicates.add(cb.like(cb.lower(root.get("fullNameUnaccent")),
+                            "%" + normalizedName + "%"));
+                }
+                keywordPredicates.add(cb.like(cb.lower(root.get("email")),
+                        "%" + lowerEmail + "%"));
+                keywordPredicates.add(cb.like(root.get("phone"),
+                        "%" + trimmedKeyword + "%"));
+
+                predicates.add(cb.or(keywordPredicates.toArray(new Predicate[0])));
             }
-            if (request.phone() != null && !request.phone().isBlank()) {
-                predicates.add(cb.like(root.get("phone"), "%" + request.phone() + "%"));
-            }
-            if (request.email() != null && !request.email().isBlank()) {
-                predicates.add(cb.like(cb.lower(root.get("email")),
-                        "%" + request.email().toLowerCase() + "%"));
+            if (request.role() != null) {
+                predicates.add(cb.equal(root.get("role").get("roleCode"), request.role()));
             }
             if (request.status() != null) {
                 predicates.add(cb.equal(root.get("status"), request.status()));
@@ -170,6 +198,7 @@ public class UserServiceImpl implements UserService {
 
         systemLogService.log(actorId, "USER_LOCKED", ENTITY_TYPE_USER, userId,
                 "Admin khóa tài khoản: " + user.getEmail());
+        publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return new UserStatusResponse(userId, UserStatus.LOCKED);
     }
@@ -195,6 +224,7 @@ public class UserServiceImpl implements UserService {
 
         systemLogService.log(actorId, "USER_UNLOCKED", ENTITY_TYPE_USER, userId,
                 "Admin mở khóa tài khoản: " + user.getEmail());
+        publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return new UserStatusResponse(userId, UserStatus.ACTIVE);
     }
@@ -248,6 +278,7 @@ public class UserServiceImpl implements UserService {
 
         systemLogService.log(actorId, "USER_SOFT_DELETED", ENTITY_TYPE_USER, userId,
                 "Admin xóa mềm tài khoản: " + originalEmail + " (UUID: " + deleteId + ")");
+        publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.DELETE);
     }
 
     // -------------------------------------------------------------------------
@@ -284,8 +315,15 @@ public class UserServiceImpl implements UserService {
 
         systemLogService.log(actorId, "MANAGER_CREATED", ENTITY_TYPE_USER, saved.getId(),
                 "Admin tạo tài khoản Manager: " + request.email());
+        publishUserSearchInvalidation(saved.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return UserSummaryResponse.from(saved);
+    }
+
+    private void publishUserSearchInvalidation(Long userId, SearchIndexInvalidationEvent.Operation operation) {
+        if (eventPublisher != null && userId != null) {
+            eventPublisher.publishEvent(new SearchIndexInvalidationEvent(SearchResourceType.USER, userId, operation));
+        }
     }
 
     // -------------------------------------------------------------------------

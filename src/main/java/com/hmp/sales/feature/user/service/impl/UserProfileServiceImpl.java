@@ -4,6 +4,8 @@ import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.util.AuditValueUtils;
 import com.hmp.sales.feature.otp.service.PhoneOtpService;
+import com.hmp.sales.feature.search.dto.SearchResourceType;
+import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.dto.UpdateProfileRequest;
 import com.hmp.sales.feature.user.dto.UserProfileResponse;
@@ -11,6 +13,8 @@ import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.feature.user.service.UserProfileService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,18 +32,32 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final UserRepository userRepository;
     private final PhoneOtpService phoneOtpService;
     private final SystemLogService systemLogService;
+    private final ApplicationEventPublisher eventPublisher;
+
     /**
      * Khởi tạo UserProfileServiceImpl với các phụ thuộc cần thiết.
      *
-     * @param userRepository  repository truy xuất người dùng
-     * @param phoneOtpService service xác thực OTP số điện thoại
+     * @param userRepository   repository truy xuất người dùng
+     * @param phoneOtpService  service xác thực OTP số điện thoại
      * @param systemLogService service ghi nhật ký hệ thống (audit)
+     * @param eventPublisher   publisher phát sự kiện đồng bộ chỉ mục tìm kiếm RAM
      */
+    @Autowired
     public UserProfileServiceImpl(UserRepository userRepository, PhoneOtpService phoneOtpService,
-                                  SystemLogService systemLogService) {
+                                  SystemLogService systemLogService,
+                                  @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.userRepository = userRepository;
         this.phoneOtpService = phoneOtpService;
         this.systemLogService = systemLogService;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * Constructor tương thích ngược cho unit test cũ.
+     */
+    public UserProfileServiceImpl(UserRepository userRepository, PhoneOtpService phoneOtpService,
+                                  SystemLogService systemLogService) {
+        this(userRepository, phoneOtpService, systemLogService, null);
     }
 
     @Override
@@ -75,6 +93,10 @@ public class UserProfileServiceImpl implements UserProfileService {
         }
 
         User savedUser = userRepository.save(user);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new SearchIndexInvalidationEvent(
+                    SearchResourceType.USER, savedUser.getId(), SearchIndexInvalidationEvent.Operation.UPSERT));
+        }
         if (phoneChanged) {
             systemLogService.logWithChange(userId, "USER_PHONE_CHANGED", "USER", userId,
                     "Người dùng thay đổi số điện thoại",

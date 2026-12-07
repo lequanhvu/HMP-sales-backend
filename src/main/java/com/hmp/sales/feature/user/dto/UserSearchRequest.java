@@ -1,5 +1,6 @@
 package com.hmp.sales.feature.user.dto;
 
+import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.UserStatus;
 import jakarta.validation.constraints.Size;
 
@@ -9,22 +10,17 @@ import jakarta.validation.constraints.Size;
  * Tất cả các tham số đều là tùy chọn — nếu để trống sẽ trả về toàn bộ danh
  * sách.
  *
- * @param name   lọc theo họ tên (tìm kiếm gần đúng)
- * @param phone  lọc theo số điện thoại (tìm kiếm gần đúng)
- * @param email  lọc theo địa chỉ email (tìm kiếm gần đúng)
- * @param status lọc theo trạng thái tài khoản (ACTIVE, LOCKED)
- * @param page   trang hiện tại (mặc định 0)
- * @param size   kích thước trang (mặc định 20)
+ * @param keyword từ khóa tìm kiếm tổng hợp theo họ tên, email hoặc số điện thoại
+ * @param role    lọc theo mã vai trò (ADMIN, MANAGER, CUSTOMER)
+ * @param status  lọc theo trạng thái tài khoản (ACTIVE, LOCKED)
+ * @param page    trang hiện tại (mặc định 0)
+ * @param size    kích thước trang (mặc định 20)
  */
 public record UserSearchRequest(
-        @Size(max = 150, message = "Tên tìm kiếm không được vượt quá 150 ký tự") 
-        String name,
+        @Size(max = 255, message = "Từ khóa tìm kiếm không được vượt quá 255 ký tự")
+        String keyword,
 
-        @Size(max = 20, message = "Số điện thoại không được vượt quá 20 ký tự") 
-        String phone,
-
-        @Size(max = 255, message = "Email không được vượt quá 255 ký tự") 
-        String email,
+        RoleCode role,
 
         UserStatus status,
 

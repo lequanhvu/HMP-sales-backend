@@ -1,5 +1,6 @@
 package com.hmp.sales.feature.search.service.impl;
 
+import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.util.VietnameseStringUtils;
 import com.hmp.sales.feature.category.entity.Category;
 import com.hmp.sales.feature.category.entity.CategoryStatus;
@@ -13,8 +14,12 @@ import com.hmp.sales.feature.product.repository.ProductRepository;
 import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.dto.SearchSuggestionResponse;
 import com.hmp.sales.feature.search.dto.SuggestionIndexItem;
+import com.hmp.sales.feature.search.dto.UserSearchSuggestionResponse;
+import com.hmp.sales.feature.search.dto.UserSuggestionIndexItem;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 import com.hmp.sales.feature.search.service.SearchSuggestionService;
+import com.hmp.sales.feature.user.entity.User;
+import com.hmp.sales.feature.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -49,27 +54,49 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final BrandRepository brandRepository;
+    private final UserRepository userRepository;
     private final StringRedisTemplate stringRedisTemplate;
 
     /**
-     * Bộ nhớ đệm RAM phân loại theo loại tài nguyên (Thread-safe).
+     * Bộ nhớ đệm RAM phân loại theo loại tài nguyên công khai (Thread-safe).
      */
     private final Map<SearchResourceType, List<SuggestionIndexItem>> indexMap = new ConcurrentHashMap<>();
 
+    /**
+     * Bộ nhớ đệm RAM riêng cho danh sách người dùng (chỉ phục vụ Admin).
+     */
+    private final List<UserSuggestionIndexItem> userIndexList = new CopyOnWriteArrayList<>();
+
+    @Autowired
     public SearchSuggestionServiceImpl(
             ProductRepository productRepository,
             CategoryRepository categoryRepository,
             BrandRepository brandRepository,
+            @Autowired(required = false) UserRepository userRepository,
             @Autowired(required = false) StringRedisTemplate stringRedisTemplate) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.brandRepository = brandRepository;
+        this.userRepository = userRepository;
         this.stringRedisTemplate = stringRedisTemplate;
 
-        // Khởi tạo danh sách rỗng cho từng loại tài nguyên
+        // Khởi tạo danh sách rỗng cho từng loại tài nguyên công khai
         for (SearchResourceType type : SearchResourceType.values()) {
-            indexMap.put(type, new CopyOnWriteArrayList<>());
+            if (type != SearchResourceType.USER) {
+                indexMap.put(type, new CopyOnWriteArrayList<>());
+            }
         }
+    }
+
+    /**
+     * Constructor tương thích ngược cho unit test cũ.
+     */
+    public SearchSuggestionServiceImpl(
+            ProductRepository productRepository,
+            CategoryRepository categoryRepository,
+            BrandRepository brandRepository,
+            StringRedisTemplate stringRedisTemplate) {
+        this(productRepository, categoryRepository, brandRepository, null, stringRedisTemplate);
     }
 
     /**
@@ -89,10 +116,12 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
             loadProducts();
             loadCategories();
             loadBrands();
-            log.info("[SearchSuggestion] Nạp chỉ mục hoàn tất. Sản phẩm: {}, Danh mục: {}, Thương hiệu: {}",
+            loadUsers();
+            log.info("[SearchSuggestion] Nạp chỉ mục hoàn tất. Sản phẩm: {}, Danh mục: {}, Thương hiệu: {}, Người dùng: {}",
                     indexMap.get(SearchResourceType.PRODUCT).size(),
                     indexMap.get(SearchResourceType.CATEGORY).size(),
-                    indexMap.get(SearchResourceType.BRAND).size());
+                    indexMap.get(SearchResourceType.BRAND).size(),
+                    userIndexList.size());
         } catch (Exception e) {
             log.error("[SearchSuggestion] Lỗi khi nạp chỉ mục tìm kiếm ban đầu: {}", e.getMessage(), e);
         }
@@ -142,9 +171,50 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
         indexMap.put(SearchResourceType.BRAND, new CopyOnWriteArrayList<>(items));
     }
 
+    private void loadUsers() {
+        if (userRepository == null) {
+            return;
+        }
+        List<User> users = userRepository.findAllActiveForSearchIndex();
+        List<UserSuggestionIndexItem> items = new ArrayList<>();
+        int count = 0;
+        for (User u : users) {
+            if (count >= DEFAULT_MAX_ITEMS_PER_TYPE) {
+                break;
+            }
+            items.add(toUserIndexItem(u));
+            count++;
+        }
+        userIndexList.clear();
+        userIndexList.addAll(items);
+    }
+
+    private UserSuggestionIndexItem toUserIndexItem(User u) {
+        String fullName = u.getFullName() != null ? u.getFullName() : "";
+        String unaccent = u.getFullNameUnaccent() != null && !u.getFullNameUnaccent().isBlank()
+                ? u.getFullNameUnaccent()
+                : VietnameseStringUtils.toUnaccentLowerCase(fullName);
+        String email = u.getEmail() != null ? u.getEmail() : "";
+        String emailLower = email.toLowerCase();
+        String roleCode = u.getRole() != null ? u.getRole().getRoleCode().name() : null;
+        return new UserSuggestionIndexItem(
+                u.getId(),
+                fullName,
+                unaccent,
+                email,
+                emailLower,
+                u.getPhone(),
+                roleCode,
+                u.getStatus()
+        );
+    }
+
     /** {@inheritDoc} */
     @Override
     public List<SearchSuggestionResponse> getSuggestions(String keyword, SearchResourceType type, int limit) {
+        if (type == SearchResourceType.USER) {
+            throw new BusinessRuleException("Không hỗ trợ tìm kiếm gợi ý người dùng qua endpoint công khai.");
+        }
         if (keyword == null || keyword.trim().isEmpty()) {
             return Collections.emptyList();
         }
@@ -225,40 +295,7 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
                     continue;
                 }
 
-                String itemName = item.unaccentName();
-                boolean matched = false;
-
-                // 1. So khớp trực tiếp toàn bộ chuỗi nếu độ dài tương đương
-                if (Math.abs(itemName.length() - keywordLen) <= maxDistance) {
-                    int dist = VietnameseStringUtils.calculateLevenshteinDistance(normalizedKeyword, itemName);
-                    if (dist <= maxDistance) {
-                        matched = true;
-                    }
-                }
-
-                // 2. Nếu chưa khớp, dùng kỹ thuật Sliding Window theo số từ của từ khóa
-                if (!matched) {
-                    String[] itemWords = itemName.split("\\s+");
-                    if (itemWords.length >= kWordsCount) {
-                        for (int i = 0; i <= itemWords.length - kWordsCount; i++) {
-                            StringBuilder windowBuilder = new StringBuilder();
-                            for (int w = 0; w < kWordsCount; w++) {
-                                if (w > 0) windowBuilder.append(" ");
-                                windowBuilder.append(itemWords[i + w]);
-                            }
-                            String windowStr = windowBuilder.toString();
-                            if (Math.abs(windowStr.length() - keywordLen) <= maxDistance) {
-                                int dist = VietnameseStringUtils.calculateLevenshteinDistance(normalizedKeyword, windowStr);
-                                if (dist <= maxDistance) {
-                                    matched = true;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (matched) {
+                if (isFuzzyMatch(normalizedKeyword, item.unaccentName())) {
                     matchedResults.add(item);
                     visitedIds.add(item.id());
                     if (matchedResults.size() >= safeLimit) {
@@ -269,6 +306,114 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
         }
 
         return toResponseList(matchedResults);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public List<UserSearchSuggestionResponse> getUserSuggestions(String keyword, int limit) {
+        if (keyword == null || keyword.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        int safeLimit = Math.min(Math.max(limit, 1), 20);
+        String trimmedKeyword = keyword.trim();
+        String normalizedKeyword = VietnameseStringUtils.toUnaccentLowerCase(trimmedKeyword);
+        String lowerKeyword = trimmedKeyword.toLowerCase();
+
+        // Self-healing khi RAM index người dùng đang rỗng
+        if (userIndexList.isEmpty() && userRepository != null) {
+            loadUsers();
+        }
+
+        List<UserSuggestionIndexItem> matchedResults = new ArrayList<>();
+        Set<Long> visitedIds = new HashSet<>();
+
+        // PHA 1.1: Ưu tiên tiền tố (startsWith) trên họ tên không dấu, email, hoặc SĐT
+        for (UserSuggestionIndexItem item : userIndexList) {
+            boolean startsWithName = !normalizedKeyword.isEmpty() && item.unaccentFullName().startsWith(normalizedKeyword);
+            boolean startsWithEmail = item.emailLower().startsWith(lowerKeyword);
+            boolean startsWithPhone = item.phone() != null && item.phone().startsWith(trimmedKeyword);
+            if (startsWithName || startsWithEmail || startsWithPhone) {
+                matchedResults.add(item);
+                visitedIds.add(item.userId());
+                if (matchedResults.size() >= safeLimit) {
+                    return toUserResponseList(matchedResults);
+                }
+            }
+        }
+
+        // PHA 1.2: Chứa từ khóa ở bất kỳ vị trí nào (contains)
+        for (UserSuggestionIndexItem item : userIndexList) {
+            if (visitedIds.contains(item.userId())) {
+                continue;
+            }
+            boolean containsName = !normalizedKeyword.isEmpty() && item.unaccentFullName().contains(normalizedKeyword);
+            boolean containsEmail = item.emailLower().contains(lowerKeyword);
+            boolean containsPhone = item.phone() != null && item.phone().contains(trimmedKeyword);
+            if (containsName || containsEmail || containsPhone) {
+                matchedResults.add(item);
+                visitedIds.add(item.userId());
+                if (matchedResults.size() >= safeLimit) {
+                    return toUserResponseList(matchedResults);
+                }
+            }
+        }
+
+        // PHA 2: Fuzzy Levenshtein trên họ tên không dấu khi từ khóa >= 3 ký tự
+        if (normalizedKeyword.length() >= 3 && matchedResults.size() < safeLimit) {
+            for (UserSuggestionIndexItem item : userIndexList) {
+                if (visitedIds.contains(item.userId())) {
+                    continue;
+                }
+                if (isFuzzyMatch(normalizedKeyword, item.unaccentFullName())) {
+                    matchedResults.add(item);
+                    visitedIds.add(item.userId());
+                    if (matchedResults.size() >= safeLimit) {
+                        return toUserResponseList(matchedResults);
+                    }
+                }
+            }
+        }
+
+        return toUserResponseList(matchedResults);
+    }
+
+    private boolean isFuzzyMatch(String normalizedKeyword, String targetUnaccent) {
+        if (targetUnaccent == null || targetUnaccent.isEmpty()) {
+            return false;
+        }
+        int keywordLen = normalizedKeyword.length();
+        int maxDistance = (keywordLen <= 5) ? 1 : 2;
+        if (Math.abs(targetUnaccent.length() - keywordLen) <= maxDistance
+                && VietnameseStringUtils.calculateLevenshteinDistance(normalizedKeyword, targetUnaccent) <= maxDistance) {
+            return true;
+        }
+        String[] keywordWords = normalizedKeyword.split("\\s+");
+        int kWordsCount = keywordWords.length;
+        String[] itemWords = targetUnaccent.split("\\s+");
+        if (itemWords.length >= kWordsCount) {
+            for (int i = 0; i <= itemWords.length - kWordsCount; i++) {
+                StringBuilder windowBuilder = new StringBuilder();
+                for (int w = 0; w < kWordsCount; w++) {
+                    if (w > 0) windowBuilder.append(" ");
+                    windowBuilder.append(itemWords[i + w]);
+                }
+                String windowStr = windowBuilder.toString();
+                if (Math.abs(windowStr.length() - keywordLen) <= maxDistance
+                        && VietnameseStringUtils.calculateLevenshteinDistance(normalizedKeyword, windowStr) <= maxDistance) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private List<UserSearchSuggestionResponse> toUserResponseList(List<UserSuggestionIndexItem> items) {
+        List<UserSearchSuggestionResponse> responses = new ArrayList<>(items.size());
+        for (UserSuggestionIndexItem item : items) {
+            responses.add(UserSearchSuggestionResponse.fromIndexItem(item));
+        }
+        return responses;
     }
 
     private List<SearchSuggestionResponse> toResponseList(List<SuggestionIndexItem> items) {
@@ -295,6 +440,16 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
 
         SearchResourceType type = event.type();
         Long targetId = event.targetId();
+
+        if (type == SearchResourceType.USER) {
+            userIndexList.removeIf(item -> item.userId().equals(targetId));
+            if (event.operation() == SearchIndexInvalidationEvent.Operation.UPSERT && userRepository != null) {
+                userRepository.findByIdWithRole(targetId).ifPresent(u -> userIndexList.add(toUserIndexItem(u)));
+            }
+            publishRedisSyncEvent(event.operation().name() + ":" + type.name(), targetId);
+            return;
+        }
+
         List<SuggestionIndexItem> currentList = indexMap.get(type);
         if (currentList == null) {
             return;

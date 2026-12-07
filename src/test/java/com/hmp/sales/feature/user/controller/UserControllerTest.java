@@ -4,12 +4,15 @@ import com.hmp.sales.common.exception.GlobalExceptionHandler;
 import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.entity.OrderStatus;
+import com.hmp.sales.feature.search.dto.UserSearchSuggestionResponse;
+import com.hmp.sales.feature.search.service.SearchSuggestionService;
 import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.dto.CreateManagerRequest;
 import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.dto.UserSearchRequest;
 import com.hmp.sales.feature.user.dto.UserSummaryResponse;
 import com.hmp.sales.feature.user.entity.AuthProvider;
+import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.UserStatus;
 import com.hmp.sales.feature.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +50,9 @@ class UserControllerTest {
 
     @Mock
     private UserService userService;
+
+    @Mock
+    private SearchSuggestionService searchSuggestionService;
 
     @InjectMocks
     private UserController userController;
@@ -190,5 +196,34 @@ class UserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.data.result[0].orderId").value(55));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/admin/users - Truyền keyword và role gọi đúng vào UserSearchRequest")
+    void listUsers_withKeywordAndRole_passesParams() throws Exception {
+        Page<UserSummaryResponse> page = new PageImpl<>(List.of(), PageRequest.of(0, 20), 0);
+        when(userService.searchUsers(new UserSearchRequest("nguyen", RoleCode.MANAGER, UserStatus.ACTIVE, 0, 20)))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/v1/admin/users?keyword=nguyen&role=MANAGER&status=ACTIVE&page=0&size=20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statusCode").value(200));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/admin/users/suggestions - Trả về danh sách gợi ý người dùng")
+    void getUserSuggestions_returns200() throws Exception {
+        UserSearchSuggestionResponse item = new UserSearchSuggestionResponse(
+                10L, "Nguyễn Văn A", "a@example.com", "0987654321", "CUSTOMER", UserStatus.ACTIVE);
+        when(searchSuggestionService.getUserSuggestions("nguyen", 7)).thenReturn(List.of(item));
+
+        mockMvc.perform(get("/api/v1/admin/users/suggestions?keyword=nguyen&limit=7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statusCode").value(200))
+                .andExpect(jsonPath("$.data[0].userId").value(10))
+                .andExpect(jsonPath("$.data[0].fullName").value("Nguyễn Văn A"))
+                .andExpect(jsonPath("$.data[0].email").value("a@example.com"))
+                .andExpect(jsonPath("$.data[0].phone").value("0987654321"))
+                .andExpect(jsonPath("$.data[0].role").value("CUSTOMER"));
     }
 }
