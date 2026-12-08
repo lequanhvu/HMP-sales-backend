@@ -87,7 +87,12 @@ class ManagerProductControllerTest {
                     "productName": "Tôn Hoa Sen 11 sóng",
                     "description": "Mô tả",
                     "brandId": 5,
-                    "variants": []
+                    "productTypeId": 1,
+                    "variants": [
+                        {
+                            "variantName": "11 sóng 0.40mm"
+                        }
+                    ]
                 }
                 """;
 
@@ -97,6 +102,24 @@ class ManagerProductControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.statusCode").value(201))
                 .andExpect(jsonPath("$.data.productName").value("Tôn Hoa Sen 11 sóng"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/manager/categories/{id}/products - Thiếu productTypeId hoặc variants rỗng trả về 400 Bad Request")
+    void createProduct_missingRequiredFields_returns400() throws Exception {
+        String json = """
+                {
+                    "productName": "Tôn Hoa Sen 11 sóng",
+                    "description": "Mô tả",
+                    "brandId": 5,
+                    "variants": []
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/manager/categories/10/products")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

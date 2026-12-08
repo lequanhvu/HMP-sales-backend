@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-07 | By: @antigravity | Session: #28
+> Last updated: 2026-12-08 | By: @antigravity | Session: #29
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,11 @@
 ---
 
 ## Completed
+- ✅ **Mở API Loại Sản Phẩm (`ProductType`) & Bắt Buộc `productTypeId`, Biến Thể Khi Tạo Sản Phẩm (Session #29 - Completed)**:
+  - Mở endpoint công khai `GET /api/v1/product-types` trong [`PublicMasterDataController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/controller/PublicMasterDataController.java) và whitelist trong [`SecurityConfig`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/SecurityConfig.java).
+  - Bổ sung `@NotNull productTypeId` và `@NotEmpty variants` vào [`ProductCreateRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/dto/ProductCreateRequest.java); hỗ trợ `productTypeId`, `variants`, `variantsJson` trong [`ProductCreateUploadRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/dto/ProductCreateUploadRequest.java) để tạo 1 bước `multipart/form-data`.
+  - Bổ sung `productTypeId` (tùy chọn) vào [`ProductUpdateRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/dto/ProductUpdateRequest.java) và cập nhật [`ProductServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/service/impl/ProductServiceImpl.java).
+  - Cập nhật [`api-spec.md`](file:///d:/HMP/sales-backend/api-spec.md) (Mục 4.6, 10.1, 10.2) và kiểm thử [`ProductServiceImplTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/product/service/ProductServiceImplTest.java), [`ManagerProductControllerTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/product/controller/ManagerProductControllerTest.java) — **534/534 tests pass 100%**.
 - ✅ **Bổ sung API Chi tiết Hồ sơ, Địa chỉ & Lịch sử Đơn hàng Người dùng cho Admin (Session #28 - Completed)**:
   - Mở rộng [`UserProfileResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/dto/UserProfileResponse.java) bổ sung trường `createdAt` (kèm constructor nạp chồng tương thích ngược).
   - Bổ sung truy vấn phân trang trong [`CustomerAddressRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/repository/CustomerAddressRepository.java) và [`OrderRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/repository/OrderRepository.java).

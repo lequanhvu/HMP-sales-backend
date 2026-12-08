@@ -87,17 +87,28 @@ class ProductServiceImplTest {
     @Mock
     private FileStorageService fileStorageService;
 
+    @Mock
+    private ProductTypeService productTypeService;
+
     @InjectMocks
     private ProductServiceImpl productService;
 
     private Product product;
     private Category category;
     private Brand brand;
+    private ProductType productType;
     private User manager;
 
     @BeforeEach
     void setUp() {
+        productService.setProductTypeService(productTypeService);
         manager = User.builder().id(1L).fullName("Manager Test").build();
+
+        productType = ProductType.builder()
+                .id(1L)
+                .code("ROOFING_SHEET")
+                .name("Tôn lợp mái")
+                .build();
 
         category = Category.builder()
                 .id(10L)
@@ -439,12 +450,17 @@ class ProductServiceImplTest {
                 new FileUploadResponse("https://r2.cdn.com/products/sub.png", "sub.png", "uuid-sub.png", "image/png", 1L)
         );
 
+        when(productTypeService.getById(1L)).thenReturn(productType);
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
         when(productImageRepository.saveAll(anyList())).thenAnswer(inv -> {
             List<ProductImage> list = inv.getArgument(0);
             return list;
         });
 
-        ProductCreateRequest req = new ProductCreateRequest("Tôn Hoa Sen 11 sóng", "Mô tả", 5L, List.of(), List.of());
+        ProductVariantRequest defaultVariant = new ProductVariantRequest(
+                "V-01", "11 sóng 0.40mm", "11 sóng", new BigDecimal("0.40"), null, List.of(), Map.of());
+        ProductCreateRequest req = new ProductCreateRequest(
+                "Tôn Hoa Sen 11 sóng", "Mô tả", 5L, 1L, List.of(defaultVariant), List.of());
         ProductDetailResponse response = productService.createProduct(
                 10L, req, primaryFile, List.of(secondaryFile), 1L);
 
@@ -469,10 +485,15 @@ class ProductServiceImplTest {
                 new FileUploadResponse("https://r2.cdn.com/products/main2.png", "main2.png", "uuid-main2.png", "image/png", 1L)
         );
 
+        when(productTypeService.getById(1L)).thenReturn(productType);
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
         when(productImageRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
+        ProductVariantRequest defaultVariant = new ProductVariantRequest(
+                "V-01", "11 sóng 0.40mm", "11 sóng", new BigDecimal("0.40"), null, List.of(), Map.of());
         ProductCreateUploadRequest uploadReq = new ProductCreateUploadRequest(
-                "Tôn Hoa Sen 11 sóng", "Mô tả", 5L, primaryFile, List.of());
+                null, "Tôn Hoa Sen 11 sóng", "Mô tả", 5L, 1L,
+                List.of(defaultVariant), null, List.of(primaryFile), null, List.of());
         ProductDetailResponse response = productService.createProduct(10L, uploadReq, 1L);
 
         assertThat(response).isNotNull();
@@ -550,7 +571,7 @@ class ProductServiceImplTest {
         MockMultipartFile primary2 = new MockMultipartFile("primaryImage", "main2.png", "image/png", new byte[]{2});
 
         ProductCreateUploadRequest req = new ProductCreateUploadRequest(
-                null, "Sản phẩm", "Mô tả", 5L,
+                null, "Sản phẩm", "Mô tả", 5L, 1L, null, null,
                 List.of(primary1, primary2), null, List.of());
 
         assertThatThrownBy(() -> productService.createProduct(10L, req, 1L))
@@ -568,7 +589,7 @@ class ProductServiceImplTest {
         }
 
         ProductCreateUploadRequest req = new ProductCreateUploadRequest(
-                null, "Sản phẩm", "Mô tả", 5L,
+                null, "Sản phẩm", "Mô tả", 5L, 1L, null, null,
                 List.of(primary), null, secondaryList);
 
         assertThatThrownBy(() -> productService.createProduct(10L, req, 1L))
@@ -646,5 +667,70 @@ class ProductServiceImplTest {
         assertThat(resp.width()).isEqualTo(new BigDecimal("1070.500"));
         assertThat(resp.thickness()).isEqualTo(new BigDecimal("0.50"));
         assertThat(resp.typeValue()).isEqualTo("9 sóng vuông");
+    }
+
+    @Test
+    @DisplayName("createProduct - Thiếu productTypeId ném BusinessRuleException")
+    void createProduct_missingProductTypeId_throwsBusinessRuleException() {
+        when(categoryRepository.findByIdAndIsDeletedFalse(10L)).thenReturn(Optional.of(category));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(manager));
+
+        ProductVariantRequest v = new ProductVariantRequest("V-1", "Biến thể 1", null, null, null, null, null);
+        ProductCreateRequest req = new ProductCreateRequest("Sản phẩm mới", "Mô tả", 5L, null, List.of(v), List.of());
+
+        assertThatThrownBy(() -> productService.createProduct(10L, req, 1L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Loại sản phẩm không được để trống.");
+    }
+
+    @Test
+    @DisplayName("createProduct - Danh sách biến thể rỗng ném BusinessRuleException")
+    void createProduct_emptyVariants_throwsBusinessRuleException() {
+        when(categoryRepository.findByIdAndIsDeletedFalse(10L)).thenReturn(Optional.of(category));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(manager));
+
+        ProductCreateRequest req = new ProductCreateRequest("Sản phẩm mới", "Mô tả", 5L, 1L, List.of(), List.of());
+
+        assertThatThrownBy(() -> productService.createProduct(10L, req, 1L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Sản phẩm phải có ít nhất 1 biến thể.");
+    }
+
+    @Test
+    @DisplayName("createProduct - Dùng variantsJson trong ProductCreateUploadRequest thành công")
+    void createProduct_withUploadRequestVariantsJson_success() {
+        when(categoryRepository.findByIdAndIsDeletedFalse(10L)).thenReturn(Optional.of(category));
+        when(brandRepository.findByIdAndIsDeletedFalse(5L)).thenReturn(Optional.of(brand));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(manager));
+        when(productTypeService.getById(1L)).thenReturn(productType);
+        when(productRepository.save(any(Product.class))).thenReturn(product);
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(product));
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+
+        String variantsJson = "[{\"variantCode\":\"V-JSON\",\"variantName\":\"Biến thể JSON\",\"thickness\":0.45}]";
+        ProductCreateUploadRequest uploadReq = new ProductCreateUploadRequest(
+                null, "Tôn JSON", "Mô tả", 5L, 1L, null, variantsJson, null, null, null);
+
+        ProductDetailResponse response = productService.createProduct(10L, uploadReq, 1L);
+        assertThat(response).isNotNull();
+        verify(productVariantRepository).save(any(ProductVariant.class));
+    }
+
+    @Test
+    @DisplayName("updateProduct - Cập nhật productTypeId thành công")
+    void updateProduct_withProductTypeId_success() {
+        ProductType gutterType = ProductType.builder().id(2L).code("GUTTER").name("Máng xối").build();
+        when(productRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(product));
+        when(productTypeService.getById(2L)).thenReturn(gutterType);
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+
+        ProductUpdateRequest req = new ProductUpdateRequest(null, null, null, null, 2L);
+        ProductDetailResponse response = productService.updateProduct(100L, req);
+
+        assertThat(response.productType()).isNotNull();
+        assertThat(response.productType().id()).isEqualTo(2L);
+        assertThat(response.productType().code()).isEqualTo("GUTTER");
     }
 }

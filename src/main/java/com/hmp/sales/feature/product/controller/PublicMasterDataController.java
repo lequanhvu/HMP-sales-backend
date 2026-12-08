@@ -3,9 +3,11 @@ package com.hmp.sales.feature.product.controller;
 import com.hmp.sales.common.response.ApiSuccessResponse;
 import com.hmp.sales.feature.product.dto.BrandResponse;
 import com.hmp.sales.feature.product.dto.ColorResponse;
+import com.hmp.sales.feature.product.dto.ProductTypeResponse;
 import com.hmp.sales.feature.product.dto.UnitResponse;
 import com.hmp.sales.feature.product.service.BrandService;
 import com.hmp.sales.feature.product.service.ColorService;
+import com.hmp.sales.feature.product.service.ProductTypeService;
 import com.hmp.sales.feature.product.service.UnitService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,20 +30,24 @@ public class PublicMasterDataController {
     private final BrandService brandService;
     private final UnitService unitService;
     private final ColorService colorService;
+    private final ProductTypeService productTypeService;
 
     /**
      * Khởi tạo PublicMasterDataController với các service master data.
      *
-     * @param brandService service quản lý thương hiệu
-     * @param unitService  service quản lý đơn vị tính
-     * @param colorService service quản lý màu sắc
+     * @param brandService       service quản lý thương hiệu
+     * @param unitService        service quản lý đơn vị tính
+     * @param colorService       service quản lý màu sắc
+     * @param productTypeService service quản lý loại sản phẩm kỹ thuật
      */
     public PublicMasterDataController(BrandService brandService,
                                       UnitService unitService,
-                                      ColorService colorService) {
+                                      ColorService colorService,
+                                      ProductTypeService productTypeService) {
         this.brandService = brandService;
         this.unitService = unitService;
         this.colorService = colorService;
+        this.productTypeService = productTypeService;
     }
 
     /**
@@ -75,5 +81,16 @@ public class PublicMasterDataController {
     public ResponseEntity<ApiSuccessResponse<List<ColorResponse>>> getActiveColors() {
         List<ColorResponse> colors = colorService.getActiveColors();
         return ResponseEntity.ok(ApiSuccessResponse.success(colors));
+    }
+
+    /**
+     * Lấy danh sách tất cả loại sản phẩm kỹ thuật (ProductType).
+     *
+     * @return danh sách loại sản phẩm kỹ thuật
+     */
+    @GetMapping("/product-types")
+    public ResponseEntity<ApiSuccessResponse<List<ProductTypeResponse>>> getAllProductTypes() {
+        List<ProductTypeResponse> productTypes = productTypeService.getAllProductTypes();
+        return ResponseEntity.ok(ApiSuccessResponse.success(productTypes));
     }
 }

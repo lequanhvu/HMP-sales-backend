@@ -6,10 +6,11 @@ import jakarta.validation.constraints.Size;
  * Request DTO để cập nhật thông tin cơ bản của sản phẩm.
  * Tất cả trường đều là tùy chọn (null = không thay đổi).
  *
- * @param productName tên sản phẩm mới (tùy chọn, tối đa 250 ký tự)
- * @param description mô tả mới (tùy chọn)
- * @param brandId     ID thương hiệu mới (tùy chọn, null để giữ nguyên)
- * @param categoryId  ID danh mục mới để chuyển sản phẩm sang (tùy chọn)
+ * @param productName   tên sản phẩm mới (tùy chọn, tối đa 250 ký tự)
+ * @param description   mô tả mới (tùy chọn)
+ * @param brandId       ID thương hiệu mới (tùy chọn, null để giữ nguyên)
+ * @param categoryId    ID danh mục mới để chuyển sản phẩm sang (tùy chọn)
+ * @param productTypeId ID loại sản phẩm kỹ thuật mới (tùy chọn, null để giữ nguyên)
  */
 public record ProductUpdateRequest(
 
@@ -20,5 +21,14 @@ public record ProductUpdateRequest(
 
         Long brandId,
 
-        Long categoryId
-) {}
+        Long categoryId,
+
+        Long productTypeId
+) {
+    /**
+     * Constructor tương thích ngược cho các luồng không truyền productTypeId.
+     */
+    public ProductUpdateRequest(String productName, String description, Long brandId, Long categoryId) {
+        this(productName, description, brandId, categoryId, null);
+    }
+}

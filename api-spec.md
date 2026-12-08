@@ -491,6 +491,32 @@ Returns list of active manufacturing colors.
 }
 ```
 
+## 4.6 List product types
+
+```http
+GET /api/v1/product-types
+```
+
+Returns list of all technical product types (`ProductType`).
+
+### Success response — 200
+
+```json
+{
+  "statusCode": 200,
+  "data": [
+    {
+      "id": 1,
+      "code": "ROOFING_SHEET",
+      "name": "Tôn lợp mái",
+      "note": "Nhập chiều dài tấm (m) và số lượng tấm."
+    }
+  ],
+  "message": "Thành công",
+  "timestamp": "2026-10-01T10:00:00"
+}
+```
+
 ---
 
 # 5. Public product APIs
@@ -1934,30 +1960,35 @@ A Manager chooses a category folder and then creates the product under that cate
 ### 10.1.1 1-Step creation with direct image upload (`multipart/form-data`)
 
 Gửi qua DTO form-data `ProductCreateUploadRequest`:
-- `product` (nested JSON part/object, tùy chọn): Full `ProductCreateRequest` payload (product name, description, brandId, variants, images).
-- `productName` (String, tùy chọn nếu đã có trong `product`): Tên sản phẩm.
+- `product` (nested DTO, tùy chọn): Full `ProductCreateRequest` payload (`productName`, `description`, `brandId`, `productTypeId`, `variants`, `images`).
+- `productName` (String, bắt buộc nếu không có trong `product`): Tên sản phẩm.
 - `description` (String, tùy chọn): Mô tả sản phẩm.
 - `brandId` (Long, tùy chọn): ID thương hiệu.
-- `primaryImage` (MultipartFile, tùy chọn): Tệp ảnh đại diện tải lên Cloudflare R2 trong thư mục `products`.
-- `secondaryImages` (List of MultipartFile, tùy chọn): Danh sách tệp ảnh phụ tải lên Cloudflare R2 trong thư mục `products`.
+- `productTypeId` (Long, bắt buộc nếu không có trong `product`): ID loại sản phẩm kỹ thuật (`ProductType`).
+- `variants` / `variantsJson` (bắt buộc ít nhất 1 biến thể nếu không có trong `product`): Danh sách `ProductVariantRequest` hoặc chuỗi JSON mảng biến thể.
+- `primaryImage` (MultipartFile, tùy chọn, tối đa 1): Tệp ảnh đại diện tải lên Cloudflare R2 trong thư mục `products`.
+- `secondaryImages` (List of MultipartFile, tùy chọn, tối đa 10): Danh sách tệp ảnh phụ tải lên Cloudflare R2 trong thư mục `products`.
 
 ### 10.1.2 JSON payload (`application/json`)
 
 ```json
 {
-  "name": "Tôn sóng A",
+  "productName": "Tôn sóng A",
   "description": "Mô tả sản phẩm.",
   "brandId": 1,
-  "size": "1m x 5m",
-  "prices": {
-    "m": 100000,
-    "tam": 150000
-  },
+  "productTypeId": 1,
   "variants": [
     {
-      "type": "Type A",
-      "thickness": "0.40mm",
-      "color": "Xanh"
+      "variantCode": "TON-11S-040",
+      "variantName": "11 sóng 0.40mm",
+      "typeValue": "11 sóng",
+      "thickness": 0.40,
+      "width": 1070,
+      "colorIds": [1, 2],
+      "prices": {
+        "1": 100000,
+        "2": 150000
+      }
     }
   ]
 }
@@ -2004,12 +2035,11 @@ PATCH /api/v1/manager/products/{productId}
 
 ```json
 {
-  "name": "Tôn sóng A cập nhật",
+  "productName": "Tôn sóng A cập nhật",
   "description": "Mô tả mới.",
-  "prices": {
-    "m": 105000,
-    "tam": 155000
-  }
+  "brandId": 1,
+  "categoryId": 10,
+  "productTypeId": 1
 }
 ```
 

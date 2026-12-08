@@ -14,6 +14,7 @@ import com.hmp.sales.feature.product.dto.*;
 import com.hmp.sales.feature.product.entity.*;
 import com.hmp.sales.feature.product.repository.*;
 import com.hmp.sales.feature.product.service.ProductService;
+import com.hmp.sales.feature.product.service.ProductTypeService;
 import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 import com.hmp.sales.feature.systemlog.service.SystemLogService;
@@ -76,6 +77,7 @@ public class ProductServiceImpl implements ProductService {
     private final FileStorageService fileStorageService;
     private ApplicationEventPublisher eventPublisher;
     private FeaturedProductRepository featuredProductRepository;
+    private ProductTypeService productTypeService;
 
     @Autowired(required = false)
     public void setEventPublisher(ApplicationEventPublisher eventPublisher) {
@@ -85,6 +87,11 @@ public class ProductServiceImpl implements ProductService {
     @Autowired(required = false)
     public void setFeaturedProductRepository(FeaturedProductRepository featuredProductRepository) {
         this.featuredProductRepository = featuredProductRepository;
+    }
+
+    @Autowired(required = false)
+    public void setProductTypeService(ProductTypeService productTypeService) {
+        this.productTypeService = productTypeService;
     }
 
     private void publishSearchInvalidation(Long targetId, SearchIndexInvalidationEvent.Operation op) {
@@ -264,7 +271,7 @@ public class ProductServiceImpl implements ProductService {
     @Transactional(readOnly = true)
     public ProductDetailResponse getProductDetail(Long productId) {
         boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
-        Product product = findActiveProduct(productId);
+        Product product = findProductById(productId);
         return ProductDetailResponse.fromEntity(product, priceVisible);
     }
 
@@ -273,7 +280,7 @@ public class ProductServiceImpl implements ProductService {
     @Transactional(readOnly = true)
     public ProductDetailResponse getProductDetailForManager(Long productId) {
         boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
-        Product product = findProductOrThrow(productId);
+        Product product = findProductById(productId);
         return ProductDetailResponse.fromEntity(product, priceVisible);
     }
 
@@ -287,6 +294,18 @@ public class ProductServiceImpl implements ProductService {
         var manager = userRepository.findById(managerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng ID: " + managerId));
 
+        if (request.productTypeId() == null) {
+            throw new BusinessRuleException("Loại sản phẩm không được để trống.");
+        }
+        if (request.variants() == null || request.variants().isEmpty()) {
+            throw new BusinessRuleException("Sản phẩm phải có ít nhất 1 biến thể.");
+        }
+
+        ProductType productType = null;
+        if (productTypeService != null) {
+            productType = productTypeService.getById(request.productTypeId());
+        }
+
         Brand brand = null;
         if (request.brandId() != null) {
             brand = brandRepository.findByIdAndIsDeletedFalse(request.brandId())
@@ -298,15 +317,14 @@ public class ProductServiceImpl implements ProductService {
                 .description(request.description())
                 .category(category)
                 .brand(brand)
+                .productType(productType)
                 .createdBy(manager)
                 .build();
         product = productRepository.save(product);
 
-        // Khởi tạo các biến thể ban đầu nếu có
-        if (request.variants() != null && !request.variants().isEmpty()) {
-            for (ProductVariantRequest varReq : request.variants()) {
-                createVariantInternal(product, varReq);
-            }
+        // Khởi tạo các biến thể ban đầu
+        for (ProductVariantRequest varReq : request.variants()) {
+            createVariantInternal(product, varReq);
         }
 
         // Khởi tạo ảnh có sẵn nếu có
@@ -319,7 +337,7 @@ public class ProductServiceImpl implements ProductService {
         systemLogService.log(managerId, "PRODUCT_CREATED", "PRODUCT", product.getId(),
                 "Tạo sản phẩm: " + product.getProductName());
         // Reload để có full children
-        product = findActiveProduct(product.getId());
+        product = findProductById(product.getId());
         boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
         return ProductDetailResponse.fromEntity(product, priceVisible);
     }
@@ -356,7 +374,7 @@ public class ProductServiceImpl implements ProductService {
             }
         }
 
-        Product reloaded = findActiveProduct(productId);
+        Product reloaded = findProductById(productId);
         boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
         return ProductDetailResponse.fromEntity(reloaded, priceVisible);
     }
@@ -383,7 +401,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductDetailResponse updateProduct(Long productId, ProductUpdateRequest request) {
-        Product product = findActiveProduct(productId);
+        Product product = findProductById(productId);
         String oldName = product.getProductName();
 
         if (request.productName() != null && !request.productName().isBlank()) {
@@ -402,6 +420,10 @@ public class ProductServiceImpl implements ProductService {
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục ID: " + request.categoryId()));
             product.setCategory(category);
         }
+        if (request.productTypeId() != null && productTypeService != null) {
+            ProductType productType = productTypeService.getById(request.productTypeId());
+            product.setProductType(productType);
+        }
 
         product = productRepository.save(product);
         publishSearchInvalidation(product.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
@@ -418,7 +440,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductDetailResponse lockProduct(Long productId) {
-        Product product = findActiveProduct(productId);
+        Product product = findProductById(productId);
         product.setStatus(ProductStatus.INACTIVE);
         product = productRepository.save(product);
         publishSearchInvalidation(productId, SearchIndexInvalidationEvent.Operation.DELETE);
@@ -435,7 +457,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductDetailResponse unlockProduct(Long productId) {
-        Product product = findActiveProduct(productId);
+        Product product = findProductById(productId);
         product.setStatus(ProductStatus.ACTIVE);
         product = productRepository.save(product);
         publishSearchInvalidation(productId, SearchIndexInvalidationEvent.Operation.UPSERT);
@@ -452,7 +474,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public void deleteProduct(Long productId) {
-        Product product = findActiveProduct(productId);
+        Product product = findProductById(productId);
         if (productRepository.hasIncompleteOrders(productId)) {
             throw new BusinessRuleException(
                     "Không thể xóa sản phẩm vì đang có đơn hàng chưa hoàn thành chứa sản phẩm này.");
@@ -479,7 +501,7 @@ public class ProductServiceImpl implements ProductService {
         if (requests == null || requests.isEmpty()) {
             throw new BusinessRuleException("Danh sách ảnh tải lên không được để trống.");
         }
-        Product product = findActiveProduct(productId);
+        Product product = findProductById(productId);
 
         int maxSecondary = getMaxSecondaryImages();
         int maxPrimary = getMaxPrimaryImages();
@@ -555,7 +577,7 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessRuleException("Dịch vụ lưu trữ tệp chưa sẵn sàng để xử lý ảnh tải lên.");
         }
 
-        findActiveProduct(productId);
+        findProductById(productId);
         int maxSecondary = getMaxSecondaryImages();
         int maxPrimary = getMaxPrimaryImages();
         int maxTotal = getMaxTotalImages();
@@ -631,7 +653,7 @@ public class ProductServiceImpl implements ProductService {
             if (fileStorageService == null) {
                 throw new BusinessRuleException("Dịch vụ lưu trữ tệp chưa sẵn sàng để xử lý ảnh tải lên.");
             }
-            findActiveProduct(productId);
+            findProductById(productId);
             boolean primary = Boolean.TRUE.equals(isPrimary);
             int maxSecondary = getMaxSecondaryImages();
             int maxPrimary = getMaxPrimaryImages();
@@ -687,7 +709,7 @@ public class ProductServiceImpl implements ProductService {
         if (imageIds == null || imageIds.isEmpty()) {
             throw new BusinessRuleException("Danh sách ID ảnh cần xóa không được để trống.");
         }
-        findActiveProduct(productId); // validate product exists
+        findProductById(productId); // validate product exists
 
         List<ProductImage> images = productImageRepository.findByProductIdAndIdInAndIsDeletedFalse(productId, imageIds);
         if (images.isEmpty()) {
@@ -718,7 +740,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductVariantResponse addVariant(Long productId, ProductVariantRequest request) {
-        Product product = findActiveProduct(productId);
+        Product product = findProductById(productId);
         ProductVariant variant = createVariantInternal(product, request);
         Long actorId = SecurityUtils.extractCurrentUserId();
         systemLogService.log(actorId, "VARIANT_ADDED", "PRODUCT_VARIANT", variant.getId(),
@@ -731,7 +753,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductVariantResponse updateVariant(Long productId, Long variantId, ProductVariantRequest request) {
-        findActiveProduct(productId);
+        findProductById(productId);
         ProductVariant variant = productVariantRepository.findByIdAndIsDeletedFalse(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể ID: " + variantId));
         String oldName = variant.getVariantName();
@@ -770,7 +792,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public void deleteVariant(Long productId, Long variantId) {
-        findActiveProduct(productId);
+        findProductById(productId);
         ProductVariant variant = productVariantRepository.findByIdAndIsDeletedFalse(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể ID: " + variantId));
         productColorRepository.softDeleteByVariantId(variantId);
@@ -786,7 +808,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductVariantResponse lockVariant(Long productId, Long variantId) {
-        findActiveProduct(productId);
+        findProductById(productId);
         ProductVariant variant = productVariantRepository.findByIdAndIsDeletedFalse(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể ID: " + variantId));
         variant.setStatus(VariantStatus.INACTIVE);
@@ -804,7 +826,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductVariantResponse unlockVariant(Long productId, Long variantId) {
-        findActiveProduct(productId);
+        findProductById(productId);
         ProductVariant variant = productVariantRepository.findByIdAndIsDeletedFalse(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể ID: " + variantId));
         variant.setStatus(VariantStatus.ACTIVE);
@@ -829,7 +851,7 @@ public class ProductServiceImpl implements ProductService {
      * @return entity sản phẩm
      * @throws ResourceNotFoundException nếu không tìm thấy
      */
-    private Product findActiveProduct(Long productId) {
+    private Product findProductById(Long productId) {
         return productRepository.findByIdAndIsDeletedFalse(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm ID: " + productId));
     }

@@ -1,5 +1,7 @@
 package com.hmp.sales.feature.product.dto;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -15,6 +17,9 @@ import java.util.List;
  * @param productName     tên sản phẩm (tùy chọn nếu đã có trong product, tối đa 250 ký tự)
  * @param description     mô tả chi tiết sản phẩm (tùy chọn)
  * @param brandId         ID thương hiệu (tùy chọn)
+ * @param productTypeId   ID loại sản phẩm kỹ thuật (bắt buộc nếu không dùng nested product)
+ * @param variants        danh sách biến thể (bắt buộc ít nhất 1 biến thể nếu không dùng nested product hoặc variantsJson)
+ * @param variantsJson    chuỗi JSON mảng biến thể (thay thế thuận tiện cho form-data)
  * @param primaryImage    danh sách tệp ảnh đại diện (alias primaryImage)
  * @param primaryImages   danh sách tệp ảnh đại diện (alias primaryImages)
  * @param secondaryImages danh sách tệp ảnh phụ tải lên trực tiếp (tùy chọn)
@@ -30,18 +35,27 @@ public record ProductCreateUploadRequest(
 
         Long brandId,
 
+        Long productTypeId,
+
+        @Valid
+        List<ProductVariantRequest> variants,
+
+        String variantsJson,
+
         List<MultipartFile> primaryImage,
 
         List<MultipartFile> primaryImages,
 
         List<MultipartFile> secondaryImages
 ) {
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     /**
      * Constructor tương thích khi truyền 1 ảnh đại diện đơn lẻ.
      */
     public ProductCreateUploadRequest(ProductCreateRequest product, String productName, String description, Long brandId,
                                       MultipartFile primaryImage, List<MultipartFile> secondaryImages) {
-        this(product, productName, description, brandId,
+        this(product, productName, description, brandId, null, null, null,
                 primaryImage != null ? List.of(primaryImage) : null,
                 null,
                 secondaryImages);
@@ -117,6 +131,27 @@ public record ProductCreateUploadRequest(
         if (productName == null || productName.isBlank()) {
             throw new BusinessRuleException("Tên sản phẩm không được để trống.");
         }
-        return new ProductCreateRequest(productName.trim(), description, brandId, List.of(), List.of());
+        if (productTypeId == null) {
+            throw new BusinessRuleException("Loại sản phẩm không được để trống.");
+        }
+        List<ProductVariantRequest> resolvedVariants = resolveVariants();
+        if (resolvedVariants == null || resolvedVariants.isEmpty()) {
+            throw new BusinessRuleException("Sản phẩm phải có ít nhất 1 biến thể.");
+        }
+        return new ProductCreateRequest(productName.trim(), description, brandId, productTypeId, resolvedVariants, List.of());
+    }
+
+    private List<ProductVariantRequest> resolveVariants() {
+        if (variants != null && !variants.isEmpty()) {
+            return variants;
+        }
+        if (variantsJson != null && !variantsJson.isBlank()) {
+            try {
+                return OBJECT_MAPPER.readValue(variantsJson, new TypeReference<List<ProductVariantRequest>>() {});
+            } catch (Exception e) {
+                throw new BusinessRuleException("Dữ liệu biến thể (variantsJson) không hợp lệ: " + e.getMessage());
+            }
+        }
+        return List.of();
     }
 }

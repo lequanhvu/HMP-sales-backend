@@ -64,6 +64,7 @@ public class SecurityConfig {
             "/api/v1/brands/**",
             "/api/v1/units/**",
             "/api/v1/colors/**",
+            "/api/v1/product-types/**",
             "/api/v1/search/**",
             "/api/v1/delivery/**"
     };
