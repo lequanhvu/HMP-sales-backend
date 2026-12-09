@@ -17,6 +17,14 @@ import java.util.List;
 public interface ProductColorRepository extends JpaRepository<ProductColor, ProductColorId> {
 
     /**
+     * Lấy toàn bộ bản ghi màu sắc liên kết của một biến thể (bao gồm cả bản ghi đã xóa mềm).
+     *
+     * @param variantId ID biến thể sản phẩm
+     * @return danh sách toàn bộ liên kết màu sắc của biến thể
+     */
+    List<ProductColor> findByVariantId(Long variantId);
+
+    /**
      * Lấy danh sách màu sắc chưa xóa của một biến thể sản phẩm.
      *
      * @param variantId ID biến thể sản phẩm

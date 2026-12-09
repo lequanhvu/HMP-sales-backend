@@ -38,8 +38,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Triển khai nghiệp vụ quản lý sản phẩm tôn sóng và biến thể sản phẩm.
@@ -888,22 +891,72 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /**
-     * Cập nhật màu sắc liên kết của biến thể (xóa cũ, thêm mới).
+     * Cập nhật màu sắc liên kết của biến thể theo cơ chế ghi đè hoàn toàn danh sách cũ.
+     * <p>
+     * Đồng bộ cả bản ghi trong cơ sở dữ liệu lẫn collection {@code variant.getColors()} trong bộ nhớ
+     * để tránh xung đột L1 Cache / {@code CascadeType.ALL} của Hibernate.
      *
      * @param variant  biến thể cần cập nhật màu
      * @param colorIds danh sách ID màu sắc mới
      */
     private void updateColorsForVariant(ProductVariant variant, List<Long> colorIds) {
-        productColorRepository.softDeleteByVariantId(variant.getId());
-        for (Long colorId : colorIds) {
-            Color color = colorRepository.findByIdAndIsDeletedFalse(colorId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy màu sắc ID: " + colorId));
-            ProductColorId pcId = new ProductColorId(variant.getId(), colorId);
-            // Tránh tạo trùng nếu đã soft-deleted trước đó
-            ProductColor pc = ProductColor.builder()
-                    .id(pcId).variant(variant).color(color).isDeleted(false).build();
-            productColorRepository.save(pc);
+        Set<Long> targetColorIds = new LinkedHashSet<>();
+        if (colorIds != null) {
+            for (Long colorId : colorIds) {
+                if (colorId != null) {
+                    targetColorIds.add(colorId);
+                }
+            }
         }
+
+        List<ProductColor> existingColors = productColorRepository.findByVariantId(variant.getId());
+        Map<Long, ProductColor> existingByColorId = new LinkedHashMap<>();
+        for (ProductColor pc : existingColors) {
+            Long existingColorId = pc.getId() != null ? pc.getId().getColorId()
+                    : (pc.getColor() != null ? pc.getColor().getId() : null);
+            if (existingColorId != null) {
+                existingByColorId.put(existingColorId, pc);
+            }
+        }
+
+        List<ProductColor> updatedColors = new ArrayList<>();
+
+        for (ProductColor existing : existingColors) {
+            Long existingColorId = existing.getId() != null ? existing.getId().getColorId()
+                    : (existing.getColor() != null ? existing.getColor().getId() : null);
+            if (existingColorId != null && !targetColorIds.contains(existingColorId)) {
+                if (!Boolean.TRUE.equals(existing.getIsDeleted())) {
+                    existing.setIsDeleted(true);
+                    productColorRepository.save(existing);
+                }
+                updatedColors.add(existing);
+            }
+        }
+
+        for (Long colorId : targetColorIds) {
+            ProductColor existing = existingByColorId.get(colorId);
+            if (existing != null) {
+                if (Boolean.TRUE.equals(existing.getIsDeleted())) {
+                    existing.setIsDeleted(false);
+                    existing = productColorRepository.save(existing);
+                }
+                updatedColors.add(existing);
+            } else {
+                Color color = colorRepository.findByIdAndIsDeletedFalse(colorId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy màu sắc ID: " + colorId));
+                ProductColorId pcId = new ProductColorId(variant.getId(), colorId);
+                ProductColor pc = ProductColor.builder()
+                        .id(pcId).variant(variant).color(color).isDeleted(false).build();
+                updatedColors.add(productColorRepository.save(pc));
+            }
+        }
+
+        if (variant.getColors() == null) {
+            variant.setColors(new ArrayList<>());
+        } else {
+            variant.getColors().clear();
+        }
+        variant.getColors().addAll(updatedColors);
     }
 
     /**

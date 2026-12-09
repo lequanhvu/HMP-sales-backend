@@ -670,6 +670,97 @@ class ProductServiceImplTest {
     }
 
     @Test
+    @DisplayName("updateVariant - Danh sách màu mới ghi đè hoàn toàn danh sách màu cũ")
+    void updateVariant_overwriteColors_replacesOldColorsWithNewColors() {
+        when(productRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(product));
+
+        Color color1 = Color.builder().id(1L).colorName("Đỏ đậm").status(ColorStatus.ACTIVE).isDeleted(false).build();
+        Color color2 = Color.builder().id(2L).colorName("Xanh ngọc").status(ColorStatus.ACTIVE).isDeleted(false).build();
+        Color color3 = Color.builder().id(3L).colorName("Xanh rêu").status(ColorStatus.ACTIVE).isDeleted(false).build();
+
+        ProductVariant existing = ProductVariant.builder()
+                .id(500L)
+                .product(product)
+                .variantCode("VAR-OLD")
+                .variantName("Biến thể cũ")
+                .status(VariantStatus.ACTIVE)
+                .isDeleted(false)
+                .colors(new ArrayList<>())
+                .prices(new ArrayList<>())
+                .build();
+
+        ProductColor pc1 = ProductColor.builder()
+                .id(new ProductColorId(500L, 1L))
+                .variant(existing)
+                .color(color1)
+                .isDeleted(false)
+                .build();
+        ProductColor pc2 = ProductColor.builder()
+                .id(new ProductColorId(500L, 2L))
+                .variant(existing)
+                .color(color2)
+                .isDeleted(false)
+                .build();
+        existing.getColors().addAll(List.of(pc1, pc2));
+
+        when(productVariantRepository.findByIdAndIsDeletedFalse(500L)).thenReturn(Optional.of(existing));
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productColorRepository.findByVariantId(500L)).thenReturn(List.of(pc1, pc2));
+        when(colorRepository.findByIdAndIsDeletedFalse(3L)).thenReturn(Optional.of(color3));
+        when(productColorRepository.save(any(ProductColor.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+
+        ProductVariantRequest req = new ProductVariantRequest(
+                null, "Biến thể cũ", null, null, null, List.of(2L, 3L), null);
+
+        ProductVariantResponse resp = productService.updateVariant(100L, 500L, req);
+
+        assertThat(pc1.getIsDeleted()).isTrue();
+        assertThat(pc2.getIsDeleted()).isFalse();
+        assertThat(resp.colors()).containsExactly("Xanh ngọc", "Xanh rêu");
+    }
+
+    @Test
+    @DisplayName("updateVariant - Truyền colorIds rỗng sẽ xóa mềm toàn bộ màu cũ")
+    void updateVariant_emptyColorIds_clearsAllExistingColors() {
+        when(productRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(product));
+
+        Color color1 = Color.builder().id(1L).colorName("Đỏ đậm").status(ColorStatus.ACTIVE).isDeleted(false).build();
+        ProductVariant existing = ProductVariant.builder()
+                .id(500L)
+                .product(product)
+                .variantCode("VAR-OLD")
+                .variantName("Biến thể cũ")
+                .status(VariantStatus.ACTIVE)
+                .isDeleted(false)
+                .colors(new ArrayList<>())
+                .prices(new ArrayList<>())
+                .build();
+
+        ProductColor pc1 = ProductColor.builder()
+                .id(new ProductColorId(500L, 1L))
+                .variant(existing)
+                .color(color1)
+                .isDeleted(false)
+                .build();
+        existing.getColors().add(pc1);
+
+        when(productVariantRepository.findByIdAndIsDeletedFalse(500L)).thenReturn(Optional.of(existing));
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productColorRepository.findByVariantId(500L)).thenReturn(List.of(pc1));
+        when(productColorRepository.save(any(ProductColor.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+
+        ProductVariantRequest req = new ProductVariantRequest(
+                null, "Biến thể cũ", null, null, null, List.of(), null);
+
+        ProductVariantResponse resp = productService.updateVariant(100L, 500L, req);
+
+        assertThat(pc1.getIsDeleted()).isTrue();
+        assertThat(resp.colors()).isEmpty();
+    }
+
+    @Test
     @DisplayName("createProduct - Thiếu productTypeId ném BusinessRuleException")
     void createProduct_missingProductTypeId_throwsBusinessRuleException() {
         when(categoryRepository.findByIdAndIsDeletedFalse(10L)).thenReturn(Optional.of(category));
