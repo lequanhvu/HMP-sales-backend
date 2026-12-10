@@ -26,6 +26,14 @@ public interface ColorRepository extends JpaRepository<Color, Long> {
     Optional<Color> findByIdAndIsDeletedFalse(Long id);
 
     /**
+     * Tìm màu sắc theo tên (kể cả đã xóa mềm).
+     *
+     * @param colorName tên màu sắc
+     * @return Optional chứa màu sắc nếu tồn tại
+     */
+    Optional<Color> findByColorName(String colorName);
+
+    /**
      * Tìm màu sắc theo tên và chưa bị xóa mềm.
      *
      * @param colorName tên màu sắc
@@ -61,7 +69,7 @@ public interface ColorRepository extends JpaRepository<Color, Long> {
     @Query("""
             SELECT c FROM Color c
             WHERE c.isDeleted = false
-              AND (:keyword IS NULL OR LOWER(c.colorNameUnaccent) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:keyword = '' OR LOWER(COALESCE(c.colorNameUnaccent, c.colorName)) LIKE LOWER(CONCAT('%', :keyword, '%')))
               AND (:status IS NULL OR c.status = :status)
             """)
     Page<Color> searchColors(@Param("keyword") String keyword,
@@ -81,6 +89,6 @@ public interface ColorRepository extends JpaRepository<Color, Long> {
      * @param colorId ID màu sắc cần kiểm tra
      * @return true nếu còn biến thể liên kết
      */
-    @Query("SELECT COUNT(pc) > 0 FROM ProductColor pc WHERE pc.color.id = :colorId AND pc.isDeleted = false")
+    @Query("SELECT COUNT(pc) > 0 FROM ProductColor pc WHERE pc.color.id = :colorId AND pc.isDeleted = false AND pc.variant.isDeleted = false AND pc.variant.product.isDeleted = false")
     boolean hasActiveVariants(@Param("colorId") Long colorId);
 }

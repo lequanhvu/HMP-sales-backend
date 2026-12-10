@@ -70,6 +70,18 @@ class BrandServiceImplTest {
     }
 
     @Test
+    @DisplayName("searchBrands - Khi keyword null sẽ chuẩn hóa thành chuỗi rỗng để tránh lỗi lower(bytea)")
+    void searchBrands_nullKeyword_passesEmptyString() {
+        when(brandRepository.searchBrands(eq(""), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(brand)));
+
+        Page<BrandResponse> page = brandService.searchBrands(null, null, 0, 10);
+
+        assertThat(page.getTotalElements()).isEqualTo(1);
+        verify(brandRepository).searchBrands(eq(""), eq(null), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("createBrand - Tạo mới thương hiệu thành công")
     void createBrand_success() {
         BrandRequest request = new BrandRequest("Tôn Đông Á");
@@ -125,6 +137,18 @@ class BrandServiceImplTest {
     }
 
     @Test
+    @DisplayName("lockBrand - Còn sản phẩm liên kết ném BusinessRuleException và không khóa")
+    void lockBrand_hasActiveProducts_throwsException() {
+        when(brandRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(brand));
+        when(brandRepository.hasActiveProducts(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> brandService.lockBrand(1L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("sản phẩm đang liên kết");
+        verify(brandRepository, never()).save(any(Brand.class));
+    }
+
+    @Test
     @DisplayName("deleteBrand - Còn sản phẩm liên kết ném BusinessRuleException (409)")
     void deleteBrand_hasActiveProducts_throwsException() {
         when(brandRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(brand));
@@ -144,6 +168,8 @@ class BrandServiceImplTest {
         brandService.deleteBrand(1L);
 
         assertThat(brand.getIsDeleted()).isTrue();
+        assertThat(brand.getBrandName()).startsWith("Tôn Hoa Sen_");
+        assertThat(brand.getBrandName().length()).isLessThanOrEqualTo(150);
         verify(brandRepository).save(brand);
     }
 

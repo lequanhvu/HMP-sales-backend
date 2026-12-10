@@ -72,6 +72,9 @@ public class BrandServiceImpl implements BrandService {
         BrandStatus brandStatus = parseStatus(status, BrandStatus.class);
         var pageable = PageRequest.of(page, size, Sort.by("brandName").ascending());
         String normalizedKeyword = VietnameseStringUtils.toUnaccentLowerCase(keyword);
+        if (normalizedKeyword == null) {
+            normalizedKeyword = "";
+        }
         return brandRepository.searchBrands(normalizedKeyword, brandStatus, pageable)
                 .map(BrandResponse::fromEntity);
     }
@@ -125,6 +128,9 @@ public class BrandServiceImpl implements BrandService {
     @Transactional
     public BrandResponse lockBrand(Long brandId) {
         Brand brand = findActiveBrand(brandId);
+        if (brandRepository.hasActiveProducts(brandId)) {
+            throw new BusinessRuleException("Không thể khóa thương hiệu vì còn sản phẩm đang liên kết.");
+        }
         brand.setStatus(BrandStatus.LOCKED);
         brand = brandRepository.save(brand);
         publishSearchInvalidation(brandId, SearchIndexInvalidationEvent.Operation.DELETE);
@@ -160,12 +166,14 @@ public class BrandServiceImpl implements BrandService {
         if (brandRepository.hasActiveProducts(brandId)) {
             throw new BusinessRuleException("Không thể xóa thương hiệu vì còn sản phẩm đang liên kết.");
         }
+        String originalName = brand.getBrandName();
+        brand.setBrandName(MasterDataUtils.appendDeletedUuid(originalName, 150));
         brand.setIsDeleted(true);
         brandRepository.save(brand);
         publishSearchInvalidation(brandId, SearchIndexInvalidationEvent.Operation.DELETE);
         Long actorId = SecurityUtils.extractCurrentUserId();
         systemLogService.log(actorId, "BRAND_DELETED", "BRAND", brandId,
-                "Xóa mềm thương hiệu: " + brand.getBrandName());
+                "Xóa mềm thương hiệu: " + originalName);
         log.info("[BrandService] Xóa mềm thương hiệu ID={}", brandId);
     }
 

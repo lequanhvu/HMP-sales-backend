@@ -34,6 +34,14 @@ public interface BrandRepository extends JpaRepository<Brand, Long> {
     Optional<Brand> findByBrandNameAndIsDeletedFalse(String brandName);
 
     /**
+     * Kiểm tra tên thương hiệu đã tồn tại trong bảng (kể cả đã xóa mềm).
+     *
+     * @param brandName tên thương hiệu cần kiểm tra
+     * @return true nếu tên đã tồn tại
+     */
+    boolean existsByBrandName(String brandName);
+
+    /**
      * Kiểm tra tên thương hiệu đã tồn tại hay chưa (case-sensitive).
      *
      * @param brandName tên thương hiệu cần kiểm tra
@@ -62,7 +70,7 @@ public interface BrandRepository extends JpaRepository<Brand, Long> {
     @Query("""
             SELECT b FROM Brand b
             WHERE b.isDeleted = false
-              AND (:keyword IS NULL OR LOWER(b.brandNameUnaccent) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:keyword = '' OR LOWER(COALESCE(b.brandNameUnaccent, b.brandName)) LIKE LOWER(CONCAT('%', :keyword, '%')))
               AND (:status IS NULL OR b.status = :status)
             """)
     Page<Brand> searchBrands(@Param("keyword") String keyword,

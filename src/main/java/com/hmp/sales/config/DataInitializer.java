@@ -465,7 +465,7 @@ public class DataInitializer implements ApplicationRunner {
         // Brands
         List<String> brands = List.of("Tôn Hoa Sen", "Tôn Đông Á", "Tôn Nam Kim");
         for (String b : brands) {
-            if (!brandRepository.existsByBrandNameAndIsDeletedFalse(b)) {
+            if (!brandRepository.existsByBrandName(b)) {
                 brandRepository.save(Brand.builder().brandName(b).status(BrandStatus.ACTIVE).isDeleted(false).build());
                 log.info("[DataInitializer] Đã tạo thương hiệu: {}", b);
             }
@@ -474,7 +474,7 @@ public class DataInitializer implements ApplicationRunner {
         // Units
         List<String> units = List.of("m", "tấm", "cuộn", "cái");
         for (String u : units) {
-            if (!unitRepository.existsByUnitNameAndIsDeletedFalse(u)) {
+            if (!unitRepository.existsByUnitName(u)) {
                 unitRepository.save(Unit.builder().unitName(u).status(UnitStatus.ACTIVE).isDeleted(false).build());
                 log.info("[DataInitializer] Đã tạo đơn vị tính: {}", u);
             }
@@ -486,7 +486,7 @@ public class DataInitializer implements ApplicationRunner {
                 "Đỏ đậm", "https://pub-bfe744e964c247d7b2604c2136385d1f.r2.dev/colors/a03fce64-6167-43aa-a8dc-09529fb1d5b9.png"
         );
         for (Map.Entry<String, String> entry : colors.entrySet()) {
-            Color existing = colorRepository.findByColorNameAndIsDeletedFalse(entry.getKey()).orElse(null);
+            Color existing = colorRepository.findByColorName(entry.getKey()).orElse(null);
             if (existing == null) {
                 colorRepository.save(Color.builder()
                         .colorName(entry.getKey())

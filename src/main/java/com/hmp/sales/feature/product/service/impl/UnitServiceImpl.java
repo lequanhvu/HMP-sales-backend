@@ -51,6 +51,9 @@ public class UnitServiceImpl implements UnitService {
         UnitStatus unitStatus = parseStatus(status);
         var pageable = PageRequest.of(page, size, Sort.by("unitName").ascending());
         String normalizedKeyword = VietnameseStringUtils.toUnaccentLowerCase(keyword);
+        if (normalizedKeyword == null) {
+            normalizedKeyword = "";
+        }
         return unitRepository.searchUnits(normalizedKeyword, unitStatus, pageable)
                 .map(UnitResponse::fromEntity);
     }
@@ -102,6 +105,9 @@ public class UnitServiceImpl implements UnitService {
     @Transactional
     public UnitResponse lockUnit(Long unitId) {
         Unit unit = findActiveUnit(unitId);
+        if (unitRepository.hasActivePrices(unitId)) {
+            throw new BusinessRuleException("Không thể khóa đơn vị tính vì còn bảng giá sản phẩm đang liên kết.");
+        }
         unit.setStatus(UnitStatus.LOCKED);
         Unit saved = unitRepository.save(unit);
         Long actorId = SecurityUtils.extractCurrentUserId();
@@ -135,11 +141,13 @@ public class UnitServiceImpl implements UnitService {
         if (unitRepository.hasActivePrices(unitId)) {
             throw new BusinessRuleException("Không thể xóa đơn vị tính vì còn bảng giá sản phẩm đang liên kết.");
         }
+        String originalName = unit.getUnitName();
+        unit.setUnitName(MasterDataUtils.appendDeletedUuid(originalName, 50));
         unit.setIsDeleted(true);
         unitRepository.save(unit);
         Long actorId = SecurityUtils.extractCurrentUserId();
         systemLogService.log(actorId, "UNIT_DELETED", "UNIT", unitId,
-                "Xóa mềm đơn vị tính: " + unit.getUnitName());
+                "Xóa mềm đơn vị tính: " + originalName);
         log.info("[UnitService] Xóa mềm đơn vị tính ID={}", unitId);
     }
 

@@ -72,6 +72,9 @@ public class ColorServiceImpl implements ColorService {
         ColorStatus colorStatus = parseStatus(status);
         var pageable = PageRequest.of(page, size, Sort.by("colorName").ascending());
         String normalizedKeyword = VietnameseStringUtils.toUnaccentLowerCase(keyword);
+        if (normalizedKeyword == null) {
+            normalizedKeyword = "";
+        }
         return colorRepository.searchColors(normalizedKeyword, colorStatus, pageable)
                 .map(ColorResponse::fromEntity);
     }
@@ -145,7 +148,9 @@ public class ColorServiceImpl implements ColorService {
             throw new BusinessRuleException("Tên màu sắc '" + request.colorName() + "' đã tồn tại.");
         }
         color.setColorName(request.colorName());
-        color.setImageUrl(request.imageUrl());
+        if (request.imageUrl() != null && !request.imageUrl().isBlank()) {
+            color.setImageUrl(request.imageUrl().trim());
+        }
         Color saved = colorRepository.save(color);
         Long actorId = SecurityUtils.extractCurrentUserId();
         systemLogService.logWithChange(actorId, "COLOR_UPDATED", "COLOR", colorId,
@@ -193,6 +198,9 @@ public class ColorServiceImpl implements ColorService {
     @Transactional
     public ColorResponse lockColor(Long colorId) {
         Color color = findActiveColor(colorId);
+        if (colorRepository.hasActiveVariants(colorId)) {
+            throw new BusinessRuleException("Không thể khóa màu sắc vì đang có sản phẩm/biến thể sử dụng màu này.");
+        }
         color.setStatus(ColorStatus.LOCKED);
         Color saved = colorRepository.save(color);
         Long actorId = SecurityUtils.extractCurrentUserId();
@@ -226,11 +234,13 @@ public class ColorServiceImpl implements ColorService {
         if (colorRepository.hasActiveVariants(colorId)) {
             throw new BusinessRuleException("Không thể xóa màu sắc vì còn biến thể sản phẩm đang liên kết.");
         }
+        String originalName = color.getColorName();
+        color.setColorName(MasterDataUtils.appendDeletedUuid(originalName, 100));
         color.setIsDeleted(true);
         colorRepository.save(color);
         Long actorId = SecurityUtils.extractCurrentUserId();
         systemLogService.log(actorId, "COLOR_DELETED", "COLOR", colorId,
-                "Xóa mềm màu sắc: " + color.getColorName());
+                "Xóa mềm màu sắc: " + originalName);
         log.info("[ColorService] Xóa mềm màu sắc ID={}", colorId);
     }
 

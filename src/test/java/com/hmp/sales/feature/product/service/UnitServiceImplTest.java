@@ -116,6 +116,45 @@ class UnitServiceImplTest {
         unitService.deleteUnit(1L);
 
         assertThat(unit.getIsDeleted()).isTrue();
+        assertThat(unit.getUnitName()).startsWith("m_");
+        assertThat(unit.getUnitName().length()).isLessThanOrEqualTo(50);
+        verify(unitRepository).save(unit);
+    }
+
+    @Test
+    @DisplayName("searchUnits - Khi keyword null sẽ chuẩn hóa thành chuỗi rỗng để tránh lỗi lower(bytea)")
+    void searchUnits_nullKeyword_passesEmptyString() {
+        when(unitRepository.searchUnits(eq(""), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(unit)));
+
+        Page<UnitResponse> page = unitService.searchUnits(null, null, 0, 10);
+
+        assertThat(page.getTotalElements()).isEqualTo(1);
+        verify(unitRepository).searchUnits(eq(""), eq(null), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("lockUnit - Còn bảng giá liên kết ném BusinessRuleException và không khóa")
+    void lockUnit_hasPrices_throwsException() {
+        when(unitRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(unit));
+        when(unitRepository.hasActivePrices(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> unitService.lockUnit(1L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("bảng giá sản phẩm đang liên kết");
+        verify(unitRepository, never()).save(any(Unit.class));
+    }
+
+    @Test
+    @DisplayName("lockUnit - Không có bảng giá liên kết khóa thành công")
+    void lockUnit_noPrices_locksSuccessfully() {
+        when(unitRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(unit));
+        when(unitRepository.hasActivePrices(1L)).thenReturn(false);
+        when(unitRepository.save(any(Unit.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UnitResponse locked = unitService.lockUnit(1L);
+
+        assertThat(locked.status()).isEqualTo(UnitStatus.LOCKED);
         verify(unitRepository).save(unit);
     }
 }

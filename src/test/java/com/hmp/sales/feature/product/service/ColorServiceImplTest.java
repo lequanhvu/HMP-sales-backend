@@ -76,6 +76,18 @@ class ColorServiceImplTest {
     }
 
     @Test
+    @DisplayName("searchColors - Khi keyword null sẽ chuẩn hóa thành chuỗi rỗng để tránh lỗi lower(bytea)")
+    void searchColors_nullKeyword_passesEmptyString() {
+        when(colorRepository.searchColors(eq(""), eq(null), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(color)));
+
+        Page<ColorResponse> page = colorService.searchColors(null, null, 0, 10);
+
+        assertThat(page.getTotalElements()).isEqualTo(1);
+        verify(colorRepository).searchColors(eq(""), eq(null), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("createColor - Tạo mới màu sắc thành công")
     void createColor_success() {
         ColorRequest request = new ColorRequest("Đỏ đậm");
@@ -141,6 +153,8 @@ class ColorServiceImplTest {
         colorService.deleteColor(1L);
 
         assertThat(color.getIsDeleted()).isTrue();
+        assertThat(color.getColorName()).startsWith("Xanh ngọc_");
+        assertThat(color.getColorName().length()).isLessThanOrEqualTo(100);
         verify(colorRepository).save(color);
     }
 
@@ -306,5 +320,44 @@ class ColorServiceImplTest {
         assertThatThrownBy(() -> colorService.createColor(request))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("tối đa 1 ảnh");
+    }
+
+    @Test
+    @DisplayName("lockColor - Đang có biến thể sử dụng màu sắc ném BusinessRuleException và không khóa")
+    void lockColor_hasActiveVariants_throwsException() {
+        when(colorRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(color));
+        when(colorRepository.hasActiveVariants(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> colorService.lockColor(1L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("sử dụng màu này");
+        verify(colorRepository, never()).save(any(Color.class));
+    }
+
+    @Test
+    @DisplayName("lockColor - Không có biến thể liên kết khóa màu thành công")
+    void lockColor_noActiveVariants_locksSuccessfully() {
+        when(colorRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(color));
+        when(colorRepository.hasActiveVariants(1L)).thenReturn(false);
+        when(colorRepository.save(any(Color.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ColorResponse response = colorService.lockColor(1L);
+
+        assertThat(response.status()).isEqualTo(ColorStatus.LOCKED);
+        verify(colorRepository).save(color);
+    }
+
+    @Test
+    @DisplayName("updateColor - Chỉ đổi tên mà không gửi imageUrl vẫn giữ nguyên ảnh mẫu cũ")
+    void updateColor_withoutImageUrl_preservesExistingImageUrl() {
+        color.setImageUrl("https://pub-r2.test/colors/old-color.jpg");
+        when(colorRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(color));
+        when(colorRepository.existsByColorNameAndIsDeletedFalseAndIdNot("Xanh ngọc mới", 1L)).thenReturn(false);
+        when(colorRepository.save(any(Color.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ColorResponse response = colorService.updateColor(1L, new ColorRequest("Xanh ngọc mới", null));
+
+        assertThat(response.colorName()).isEqualTo("Xanh ngọc mới");
+        assertThat(response.imageUrl()).isEqualTo("https://pub-r2.test/colors/old-color.jpg");
     }
 }

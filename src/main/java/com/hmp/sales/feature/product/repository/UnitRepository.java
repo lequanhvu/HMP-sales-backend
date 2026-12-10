@@ -34,6 +34,14 @@ public interface UnitRepository extends JpaRepository<Unit, Long> {
     Optional<Unit> findByUnitNameAndIsDeletedFalse(String unitName);
 
     /**
+     * Kiểm tra tên đơn vị tính đã tồn tại trong bảng (kể cả đã xóa mềm).
+     *
+     * @param unitName tên đơn vị tính cần kiểm tra
+     * @return true nếu tên đã tồn tại
+     */
+    boolean existsByUnitName(String unitName);
+
+    /**
      * Kiểm tra tên đơn vị tính đã tồn tại hay chưa.
      *
      * @param unitName tên đơn vị tính cần kiểm tra
@@ -61,7 +69,7 @@ public interface UnitRepository extends JpaRepository<Unit, Long> {
     @Query("""
             SELECT u FROM Unit u
             WHERE u.isDeleted = false
-              AND (:keyword IS NULL OR LOWER(u.unitNameUnaccent) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:keyword = '' OR LOWER(COALESCE(u.unitNameUnaccent, u.unitName)) LIKE LOWER(CONCAT('%', :keyword, '%')))
               AND (:status IS NULL OR u.status = :status)
             """)
     Page<Unit> searchUnits(@Param("keyword") String keyword,
@@ -81,6 +89,6 @@ public interface UnitRepository extends JpaRepository<Unit, Long> {
      * @param unitId ID đơn vị tính cần kiểm tra
      * @return true nếu còn bảng giá liên kết
      */
-    @Query("SELECT COUNT(pp) > 0 FROM ProductPrice pp WHERE pp.unit.id = :unitId AND pp.isDeleted = false")
+    @Query("SELECT COUNT(pp) > 0 FROM ProductPrice pp WHERE pp.unit.id = :unitId AND pp.isDeleted = false AND pp.variant.isDeleted = false AND pp.variant.product.isDeleted = false")
     boolean hasActivePrices(@Param("unitId") Long unitId);
 }
