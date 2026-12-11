@@ -78,13 +78,14 @@ public class ManagerOrderController {
             @RequestParam(required = false) String customerPhone,
             @RequestParam(required = false) String customerEmail,
             @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) Long orderId,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size
     ) {
         int resolvedPage = PaginationUtils.resolvePage(page, appProperties);
         int resolvedSize = PaginationUtils.resolveSize(size, appProperties);
         Pageable pageable = PageRequest.of(resolvedPage, resolvedSize, Sort.by(Sort.Direction.DESC, "createdAt"));
-        ManagerOrderFilterRequest filter = new ManagerOrderFilterRequest(dateFrom, dateTo, customerName, customerPhone, customerEmail, status);
+        ManagerOrderFilterRequest filter = new ManagerOrderFilterRequest(dateFrom, dateTo, customerName, customerPhone, customerEmail, status, orderId);
 
         PageResponse<ManagerOrderSummaryResponse> result = managerOrderService.getAllOrders(filter, pageable);
         return ResponseEntity.ok(ApiSuccessResponse.success("Lấy danh sách đơn hàng thành công.", result));

@@ -17,6 +17,7 @@ import java.time.Instant;
  * @param subtotalAmount tổng tiền hàng trước giảm giá đơn (null nếu chưa tính giá)
  * @param discountAmount số tiền giảm giá đơn hàng
  * @param totalAmount    tổng số tiền thanh toán thực tế (null nếu chưa tính giá)
+ * @param paidAmount     tổng số tiền đã thanh toán từ công nợ (null nếu chưa tạo công nợ)
  * @param createdAt      thời điểm đặt đơn
  * @param confirmedAt    thời điểm Quản lý chốt giá
  */
@@ -30,17 +31,48 @@ public record ManagerOrderSummaryResponse(
         Long subtotalAmount,
         Long discountAmount,
         Long totalAmount,
+        Long paidAmount,
         Instant createdAt,
         Instant confirmedAt
 ) {
 
     /**
-     * Chuyển đổi từ entity {@link Order} sang DTO {@link ManagerOrderSummaryResponse}.
+     * Constructor tương thích ngược 10 tham số (mặc định {@code paidAmount = null}).
+     */
+    public ManagerOrderSummaryResponse(
+            Long orderId,
+            CustomerSummaryDto customer,
+            String receiverName,
+            String receiverPhone,
+            OrderStatus status,
+            Long subtotalAmount,
+            Long discountAmount,
+            Long totalAmount,
+            Instant createdAt,
+            Instant confirmedAt
+    ) {
+        this(orderId, customer, receiverName, receiverPhone, status,
+                subtotalAmount, discountAmount, totalAmount, null, createdAt, confirmedAt);
+    }
+
+    /**
+     * Chuyển đổi từ entity {@link Order} sang DTO {@link ManagerOrderSummaryResponse} không kèm công nợ.
      *
      * @param order entity đơn hàng
      * @return DTO tóm tắt đơn hàng cho Quản lý
      */
     public static ManagerOrderSummaryResponse fromEntity(Order order) {
+        return fromEntity(order, null);
+    }
+
+    /**
+     * Chuyển đổi từ entity {@link Order} sang DTO {@link ManagerOrderSummaryResponse} kèm số tiền đã trả.
+     *
+     * @param order      entity đơn hàng
+     * @param paidAmount số tiền đã thanh toán từ bảng công nợ (có thể null)
+     * @return DTO tóm tắt đơn hàng cho Quản lý
+     */
+    public static ManagerOrderSummaryResponse fromEntity(Order order, Long paidAmount) {
         if (order == null) {
             return null;
         }
@@ -53,6 +85,7 @@ public record ManagerOrderSummaryResponse(
                 order.getSubtotalAmount(),
                 order.getDiscountAmount(),
                 order.getTotalAmount(),
+                paidAmount,
                 order.getCreatedAt(),
                 order.getConfirmedAt()
         );

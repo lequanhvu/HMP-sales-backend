@@ -73,6 +73,11 @@ public final class OrderSpecification {
             predicates.add(cb.isFalse(root.get("isDeleted")));
 
             if (filter != null) {
+                // Lọc chính xác theo mã đơn hàng
+                if (filter.orderId() != null) {
+                    predicates.add(cb.equal(root.get("id"), filter.orderId()));
+                }
+
                 // Lọc theo trạng thái
                 if (filter.status() != null) {
                     predicates.add(cb.equal(root.get("status"), filter.status()));

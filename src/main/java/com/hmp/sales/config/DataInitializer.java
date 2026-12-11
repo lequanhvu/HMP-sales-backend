@@ -266,7 +266,11 @@ public class DataInitializer implements ApplicationRunner {
             new Object[]{"CART_VIEW",                 "CART",     "/api/v1/cart/**",                              "GET",    "Xem giỏ hàng và đếm số lượng món"},
             new Object[]{"CART_ADD",                  "CART",     "/api/v1/cart/items",                           "POST",   "Thêm sản phẩm vào giỏ hàng"},
             new Object[]{"CART_UPDATE",               "CART",     "/api/v1/cart/items/**",                        "PATCH",  "Cập nhật số lượng và quy cách trong giỏ hàng"},
-            new Object[]{"CART_DELETE",               "CART",     "/api/v1/cart/**",                              "DELETE", "Xóa sản phẩm hoặc làm trống giỏ hàng"}
+            new Object[]{"CART_DELETE",               "CART",     "/api/v1/cart/**",                              "DELETE", "Xóa sản phẩm hoặc làm trống giỏ hàng"},
+            // --- DEBT module ---
+            new Object[]{"DEBT_VIEW_ALL",             "DEBT",     "/api/v1/manager/debts/**",                     "GET",    "Xem toàn bộ công nợ và lịch sử thanh toán khách hàng"},
+            new Object[]{"DEBT_MANAGE",               "DEBT",     "/api/v1/manager/debts/**",                     "POST",   "Khởi tạo công nợ và ghi nhận thanh toán của khách hàng"},
+            new Object[]{"DEBT_VIEW_OWN",             "DEBT",     "/api/v1/debts/**",                             "GET",    "Khách hàng xem công nợ và lịch sử thanh toán của chính mình"}
     );
 
     private void seedPermissions() {
@@ -338,7 +342,8 @@ public class DataInitializer implements ApplicationRunner {
             "SYSTEM_LOG_VIEW", "SYSTEM_SETTING_VIEW", "SYSTEM_SETTING_UPDATE",
             "ROLE_PERMISSION_VIEW", "ROLE_PERMISSION_UPDATE",
             "FILE_UPLOAD",
-            "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE"
+            "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE",
+            "DEBT_VIEW_ALL", "DEBT_MANAGE", "DEBT_VIEW_OWN"
     );
 
     private static final Set<String> MANAGER_PERMISSIONS = Set.of(
@@ -353,7 +358,8 @@ public class DataInitializer implements ApplicationRunner {
             "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
             "FILE_UPLOAD",
-            "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE"
+            "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE",
+            "DEBT_VIEW_ALL", "DEBT_MANAGE", "DEBT_VIEW_OWN"
     );
 
     private static final Set<String> CUSTOMER_PERMISSIONS = Set.of(
@@ -363,7 +369,8 @@ public class DataInitializer implements ApplicationRunner {
             "ME_OTP_REQUEST", "ME_OTP_VERIFY",
             "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
-            "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE"
+            "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE",
+            "DEBT_VIEW_OWN"
     );
 
     private void seedRolePermissions() {

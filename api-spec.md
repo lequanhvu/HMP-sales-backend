@@ -2680,6 +2680,7 @@ GET /api/v1/manager/orders
 Filters required by the current requirements:
 
 ```text
+orderId
 dateFrom
 dateTo
 customerName
@@ -2687,6 +2688,8 @@ customerPhone
 customerEmail
 status
 ```
+
+Response `ManagerOrderSummaryResponse` bổ sung trường `paidAmount` (tổng tiền đã thanh toán từ `customer_debts`, `null` nếu đơn hàng chưa tạo công nợ).
 
 ### Request example
 
@@ -4830,3 +4833,27 @@ Orders and order items are stored and processed directly in PostgreSQL without a
 13. Lock operations are reversible; delete operations are permanent.
 14. Product price is stored/exposed as a unit-to-price map.
 15. Any change to endpoint, request field, response field, authorization rule, or status transition must update this file together with the related architecture/database documentation.
+
+---
+
+# 25. Customer Debt APIs
+
+## 25.1 Create debt (Manager / Admin)
+`POST /api/v1/manager/debts` (`application/json` hoặc `multipart/form-data`, quyền `DEBT_MANAGE`).
+- Body: `orderId` (bắt buộc), `originalAmount` (tùy chọn, mặc định `order.totalAmount`), `paidAmount` (tùy chọn, mặc định `0`, cho phép `0 <= paidAmount <= originalAmount`), `paymentMethod` (`CASH` | `BANK_TRANSFER`), `note`, `image` / `imageEvidence`.
+- Nếu `paidAmount > 0`, tự động tạo bản ghi `DebtPayment` ban đầu tương ứng; nếu `remainingAmount == 0`, tự động đặt `isCompleted = true`, `completeAt = now`.
+
+## 25.2 List all debts (Manager / Admin)
+`GET /api/v1/manager/debts?keyword=&orderId=&isCompleted=&updatedFrom=&updatedTo=&page=0&size=20` (quyền `DEBT_VIEW_ALL`).
+
+## 25.3 Get debt detail / by orderId (Manager / Admin)
+- `GET /api/v1/manager/debts/{debtId}` (quyền `DEBT_VIEW_ALL`)
+- `GET /api/v1/manager/orders/{orderId}/debt` (quyền `ORDER_VIEW_ALL`)
+
+## 25.4 Record confirmed payment (Manager / Admin)
+`POST /api/v1/manager/debts/{debtId}/payments` (`application/json` hoặc `multipart/form-data`, quyền `DEBT_MANAGE`).
+- Body: `amount` (bắt buộc `> 0` và `<= remainingAmount`), `paymentMethod` (`CASH` | `BANK_TRANSFER`), `note`, `image` (upload R2 thư mục `debts`) / `imageEvidence`.
+
+## 25.5 Customer view own debts (Customer — Read-only)
+- `GET /api/v1/debts?isCompleted=&page=0&size=20` (quyền `DEBT_VIEW_OWN`)
+- `GET /api/v1/debts/{debtId}` (quyền `DEBT_VIEW_OWN`, trả 403 nếu xem công nợ của khách khác)

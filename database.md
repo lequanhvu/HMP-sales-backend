@@ -702,3 +702,28 @@ When the access token is refreshed or the user logs out, its Redis entry is remo
 
 OTP should have a short TTL. Exact TTL is configed by Admin.
 
+---
+
+## 29. Customer Debt Tables (PostgreSQL)
+
+### `customer_debts` (`CustomerDebt`)
+- `debt_id` (`BIGINT`, PK, Identity)
+- `order_id` (`BIGINT`, NOT NULL, UNIQUE, FK -> `orders(order_id)`) — quan hệ 1:0..1 với đơn hàng.
+- `user_id` (`BIGINT`, NOT NULL, FK -> `users(user_id)`) — khách hàng sở hữu công nợ.
+- `original_amount` (`BIGINT`, NOT NULL, >= 0) — số tiền nợ gốc ban đầu (VNĐ).
+- `paid_amount` (`BIGINT`, NOT NULL, DEFAULT 0, >= 0, <= `original_amount`) — tổng số tiền đã thanh toán (VNĐ).
+- `remaining_amount` (`BIGINT`, NOT NULL, >= 0, = `original_amount - paid_amount`) — số tiền còn nợ (VNĐ).
+- `is_completed` (`BOOLEAN`, NOT NULL, DEFAULT FALSE) — trạng thái tất toán.
+- `created_by` (`BIGINT`, FK -> `users(user_id)`), `created_at` (`TIMESTAMPTZ`), `updated_at` (`TIMESTAMPTZ`), `complete_at` (`TIMESTAMPTZ`, NULL khi chưa tất toán), `is_deleted` (`BOOLEAN`, DEFAULT FALSE).
+
+### `debt_payments` (`DebtPayment`)
+- `payment_id` (`BIGINT`, PK, Identity)
+- `debt_id` (`BIGINT`, NOT NULL, FK -> `customer_debts(debt_id)`)
+- `amount` (`BIGINT`, NOT NULL, > 0) — số tiền thanh toán (VNĐ).
+- `payment_date` (`TIMESTAMPTZ`, NOT NULL, DEFAULT NOW())
+- `payment_method` (`VARCHAR(30)`) — enum `CASH` | `BANK_TRANSFER`.
+- `note` (`VARCHAR(255)`)
+- `image_evidence` (`VARCHAR(500)`) — URL ảnh chứng từ trên Cloudflare R2.
+- `created_by` (`BIGINT`, FK -> `users(user_id)`), `is_deleted` (`BOOLEAN`, DEFAULT FALSE).
+
+

@@ -13,6 +13,7 @@ import java.time.LocalDate;
  * @param customerPhone tìm kiếm theo số điện thoại khách hàng hoặc người nhận
  * @param customerEmail tìm kiếm theo email khách hàng
  * @param status        lọc theo trạng thái đơn hàng (tùy chọn)
+ * @param orderId       lọc chính xác theo mã đơn hàng (tùy chọn)
  */
 public record ManagerOrderFilterRequest(
         LocalDate dateFrom,
@@ -20,7 +21,21 @@ public record ManagerOrderFilterRequest(
         String customerName,
         String customerPhone,
         String customerEmail,
-        OrderStatus status
+        OrderStatus status,
+        Long orderId
 ) {
+    /**
+     * Constructor tương thích ngược 6 tham số.
+     */
+    public ManagerOrderFilterRequest(
+            LocalDate dateFrom,
+            LocalDate dateTo,
+            String customerName,
+            String customerPhone,
+            String customerEmail,
+            OrderStatus status
+    ) {
+        this(dateFrom, dateTo, customerName, customerPhone, customerEmail, status, null);
+    }
 }
 

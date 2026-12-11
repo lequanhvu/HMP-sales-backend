@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-08 | By: @antigravity | Session: #29
+> Last updated: 2026-12-11 | By: @antigravity | Session: #30
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,16 @@
 ---
 
 ## Completed
+- ✅ **Đối chiếu giá đơn hàng chống chỉnh sửa trình duyệt & Phân hệ Quản lý Công nợ Khách hàng (`feature/debt`) (Session #30 - Completed)**:
+  - **Đơn hàng (`feature/order`)**:
+    - Bổ sung `expectedTotalPrice` vào [`OrderItemPriceRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/OrderItemPriceRequest.java) và `expectedSubtotalAmount`, `expectedTotalAmount` vào [`CalculateOrderRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/CalculateOrderRequest.java).
+    - Cập nhật [`ManagerOrderServiceImpl.calculateOrderPrice`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/service/impl/ManagerOrderServiceImpl.java): luôn tính lại giá từ DB và đối chiếu khớp với giá trị `expected*` gửi lên (từ chối lưu nếu sai lệch).
+    - Bổ sung bộ lọc `orderId` trong [`ManagerOrderFilterRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/ManagerOrderFilterRequest.java), [`OrderSpecification`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/repository/OrderSpecification.java) và trường `paidAmount` trong [`ManagerOrderSummaryResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/ManagerOrderSummaryResponse.java).
+  - **Công nợ khách hàng (`feature/debt`)**:
+    - Tạo mới thực thể PostgreSQL [`CustomerDebt`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/entity/CustomerDebt.java), [`DebtPayment`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/entity/DebtPayment.java), enum [`PaymentMethod`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/entity/PaymentMethod.java) (`CASH`, `BANK_TRANSFER`).
+    - Triển khai [`DebtServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/service/impl/DebtServiceImpl.java): hỗ trợ khởi tạo công nợ với `paidAmount >= 0` (tự động ghi nhận lịch sử thanh toán ban đầu nếu `paidAmount > 0`), ghi nhận thanh toán kèm upload ảnh chứng từ lên Cloudflare R2, tự động tất toán khi `remainingAmount == 0`, và kiểm soát quyền truy cập cho Khách hàng (chỉ đọc).
+    - Tạo [`ManagerDebtController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/controller/ManagerDebtController.java), [`CustomerDebtController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/controller/CustomerDebtController.java), khởi tạo quyền `DEBT_VIEW_ALL`, `DEBT_MANAGE`, `DEBT_VIEW_OWN` trong [`DataInitializer`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/DataInitializer.java).
+    - Đồng bộ [`database.md`](file:///d:/HMP/sales-backend/database.md), [`api-spec.md`](file:///d:/HMP/sales-backend/api-spec.md), [`feature/debt/CONTEXT.md`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/CONTEXT.md) và kiểm thử (**564/564 tests pass 100%**).
 - ✅ **Mở API Loại Sản Phẩm (`ProductType`) & Bắt Buộc `productTypeId`, Biến Thể Khi Tạo Sản Phẩm (Session #29 - Completed)**:
   - Mở endpoint công khai `GET /api/v1/product-types` trong [`PublicMasterDataController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/controller/PublicMasterDataController.java) và whitelist trong [`SecurityConfig`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/SecurityConfig.java).
   - Bổ sung `@NotNull productTypeId` và `@NotEmpty variants` vào [`ProductCreateRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/dto/ProductCreateRequest.java); hỗ trợ `productTypeId`, `variants`, `variantsJson` trong [`ProductCreateUploadRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/dto/ProductCreateUploadRequest.java) để tạo 1 bước `multipart/form-data`.

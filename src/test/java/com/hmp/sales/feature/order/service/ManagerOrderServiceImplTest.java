@@ -653,4 +653,58 @@ class ManagerOrderServiceImplTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Không tìm thấy lịch sử hủy");
     }
+
+    @Test
+    @DisplayName("calculateOrderPrice - Thành công khi expectedTotalPrice và expectedTotalAmount khớp công thức")
+    void calculateOrderPrice_withMatchingExpectedAmounts_success() {
+        item.setId(10L);
+        item.setSize(new BigDecimal("5"));
+        item.setQuantity(new BigDecimal("10"));
+
+        when(orderRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(order));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(manager));
+        when(orderItemRepository.findByOrderIdAndIsDeletedFalse(100L)).thenReturn(List.of(item));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtAsc(100L))
+                .thenReturn(List.of());
+
+        // 100_000 * 5 * 10 - 20_000 = 4_980_000; orderDiscount = 80_000 => total = 4_900_000
+        CalculateOrderRequest request = new CalculateOrderRequest(
+                80_000L,
+                List.of(new OrderItemPriceRequest(10L, 100_000, 20_000L, 4_980_000L)),
+                "Khớp giá",
+                4_980_000L,
+                4_900_000L
+        );
+
+        OrderDetailResponse response = managerOrderService.calculateOrderPrice(2L, 100L, request);
+
+        assertThat(response.subtotalAmount()).isEqualTo(4_980_000L);
+        assertThat(response.totalAmount()).isEqualTo(4_900_000L);
+        verify(orderRepository).save(order);
+    }
+
+    @Test
+    @DisplayName("calculateOrderPrice - Từ chối lưu khi expectedTotalAmount bị chỉnh sửa sai lệch trên trình duyệt")
+    void calculateOrderPrice_withTamperedExpectedTotal_throwsBusinessRuleException() {
+        item.setId(10L);
+        item.setSize(new BigDecimal("5"));
+        item.setQuantity(new BigDecimal("10"));
+
+        when(orderRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(order));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(manager));
+        when(orderItemRepository.findByOrderIdAndIsDeletedFalse(100L)).thenReturn(List.of(item));
+
+        CalculateOrderRequest request = new CalculateOrderRequest(
+                0L,
+                List.of(new OrderItemPriceRequest(10L, 100_000, 0L, 5_000_000L)),
+                "Giả mạo tổng tiền",
+                5_000_000L,
+                1_000_000L // Sai lệch so với 5_000_000
+        );
+
+        assertThatThrownBy(() -> managerOrderService.calculateOrderPrice(2L, 100L, request))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Tổng thanh toán không khớp");
+    }
 }

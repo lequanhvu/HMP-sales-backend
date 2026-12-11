@@ -6,6 +6,8 @@ import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.common.util.AuditValueUtils;
 import com.hmp.sales.common.util.DateUtils;
+import com.hmp.sales.feature.debt.entity.CustomerDebt;
+import com.hmp.sales.feature.debt.repository.CustomerDebtRepository;
 import com.hmp.sales.feature.order.dto.CalculateOrderRequest;
 import com.hmp.sales.feature.order.dto.CancelOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
@@ -31,6 +33,7 @@ import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -63,17 +66,10 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
     private final ProductPriceRepository productPriceRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final SystemLogService systemLogService;
+    private final CustomerDebtRepository customerDebtRepository;
 
     /**
-     * Khởi tạo ManagerOrderServiceImpl với các phụ thuộc cần thiết.
-     *
-     * @param orderRepository              repository quản lý thực thể Order
-     * @param orderItemRepository          repository quản lý thực thể OrderItem
-     * @param orderStatusHistoryRepository repository quản lý thực thể OrderStatusHistory
-     * @param userRepository               repository quản lý thực thể User
-     * @param productPriceRepository       repository tra cứu bảng giá sản phẩm
-     * @param eventPublisher               bộ điều phối phát sinh sự kiện ứng dụng
-     * @param systemLogService             service ghi nhật ký hệ thống
+     * Constructor tương thích ngược 7 tham số (không kèm repository công nợ).
      */
     public ManagerOrderServiceImpl(
             OrderRepository orderRepository,
@@ -83,6 +79,32 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
             ProductPriceRepository productPriceRepository,
             ApplicationEventPublisher eventPublisher,
             SystemLogService systemLogService) {
+        this(orderRepository, orderItemRepository, orderStatusHistoryRepository,
+                userRepository, productPriceRepository, eventPublisher, systemLogService, null);
+    }
+
+    /**
+     * Khởi tạo ManagerOrderServiceImpl với đầy đủ các phụ thuộc cần thiết.
+     *
+     * @param orderRepository              repository quản lý thực thể Order
+     * @param orderItemRepository          repository quản lý thực thể OrderItem
+     * @param orderStatusHistoryRepository repository quản lý thực thể OrderStatusHistory
+     * @param userRepository               repository quản lý thực thể User
+     * @param productPriceRepository       repository tra cứu bảng giá sản phẩm
+     * @param eventPublisher               bộ điều phối phát sinh sự kiện ứng dụng
+     * @param systemLogService             service ghi nhật ký hệ thống
+     * @param customerDebtRepository       repository công nợ khách hàng (tùy chọn)
+     */
+    @Autowired
+    public ManagerOrderServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            OrderStatusHistoryRepository orderStatusHistoryRepository,
+            UserRepository userRepository,
+            ProductPriceRepository productPriceRepository,
+            ApplicationEventPublisher eventPublisher,
+            SystemLogService systemLogService,
+            @Autowired(required = false) CustomerDebtRepository customerDebtRepository) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.orderStatusHistoryRepository = orderStatusHistoryRepository;
@@ -90,6 +112,7 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
         this.productPriceRepository = productPriceRepository;
         this.eventPublisher = eventPublisher;
         this.systemLogService = systemLogService;
+        this.customerDebtRepository = customerDebtRepository;
     }
 
     /**
@@ -105,7 +128,21 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
         Specification<Order> spec = OrderSpecification.forManager(filter);
         Page<Order> orderPage = orderRepository.findAll(spec, pageable);
 
-        return PageResponse.from(orderPage.map(ManagerOrderSummaryResponse::fromEntity));
+        Map<Long, Long> paidAmountByOrderId = Collections.emptyMap();
+        if (customerDebtRepository != null && !orderPage.isEmpty()) {
+            List<Long> orderIds = orderPage.getContent().stream().map(Order::getId).toList();
+            paidAmountByOrderId = customerDebtRepository.findByOrderIdInAndIsDeletedFalse(orderIds)
+                    .stream()
+                    .collect(Collectors.toMap(
+                            debt -> debt.getOrder().getId(),
+                            CustomerDebt::getPaidAmount,
+                            (first, second) -> first
+                    ));
+        }
+
+        Map<Long, Long> finalPaidMap = paidAmountByOrderId;
+        return PageResponse.from(orderPage.map(order ->
+                ManagerOrderSummaryResponse.fromEntity(order, finalPaidMap.get(order.getId()))));
     }
 
     /**
@@ -199,6 +236,15 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
             // TotalPrice = max(0, Gross - ItemDiscount)
             long totalPrice = Math.max(0L, gross - itemDiscount);
 
+            if (override != null && override.expectedTotalPrice() != null
+                    && !override.expectedTotalPrice().equals(totalPrice)) {
+                throw new BusinessRuleException(
+                        "Thành tiền dòng sản phẩm '" + item.getProductNameSnapshot()
+                                + "' không khớp với dữ liệu gửi lên (kỳ vọng: "
+                                + override.expectedTotalPrice() + ", thực tế: " + totalPrice
+                                + "). Vui lòng tải lại trang và thử lại.");
+            }
+
             item.setUnitPrice(appliedUnitPrice);
             item.setDiscountAmount(itemDiscount);
             item.setTotalPrice(totalPrice);
@@ -208,6 +254,13 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
 
         // Tính tổng tiền hàng (subtotalAmount)
         long subtotalAmount = items.stream().mapToLong(OrderItem::getTotalPrice).sum();
+        if (request != null && request.expectedSubtotalAmount() != null
+                && !request.expectedSubtotalAmount().equals(subtotalAmount)) {
+            throw new BusinessRuleException(
+                    "Tổng tạm tính không khớp với dữ liệu gửi lên (kỳ vọng: "
+                            + request.expectedSubtotalAmount() + ", thực tế: " + subtotalAmount
+                            + "). Vui lòng tải lại trang và thử lại.");
+        }
 
         // Xác định số tiền giảm giá tổng đơn hàng (Order Discount Amount)
         Long orderDiscount = (request != null && request.discountAmount() != null)
@@ -216,6 +269,13 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
 
         // Tính tổng tiền thanh toán cuối cùng: TotalAmount = max(0, SubtotalAmount - OrderDiscount)
         long totalAmount = Math.max(0L, subtotalAmount - orderDiscount);
+        if (request != null && request.expectedTotalAmount() != null
+                && !request.expectedTotalAmount().equals(totalAmount)) {
+            throw new BusinessRuleException(
+                    "Tổng thanh toán không khớp với dữ liệu gửi lên (kỳ vọng: "
+                            + request.expectedTotalAmount() + ", thực tế: " + totalAmount
+                            + "). Vui lòng tải lại trang và thử lại.");
+        }
 
         order.setSubtotalAmount(subtotalAmount);
         order.setDiscountAmount(orderDiscount);
