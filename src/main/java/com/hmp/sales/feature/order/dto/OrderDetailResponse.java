@@ -31,6 +31,7 @@ import java.util.List;
  * @param deliveryDistanceKm khoảng cách giao hàng thực tế (km)
  * @param deliveryLatitude   vĩ độ ghim vị trí nhận hàng
  * @param deliveryLongitude  kinh độ ghim vị trí nhận hàng
+ * @param customer           thông tin tài khoản khách hàng đặt đơn
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record OrderDetailResponse(
@@ -52,8 +53,39 @@ public record OrderDetailResponse(
         DeliveryMethod deliveryMethod,
         BigDecimal deliveryDistanceKm,
         BigDecimal deliveryLatitude,
-        BigDecimal deliveryLongitude
+        BigDecimal deliveryLongitude,
+        CustomerSummaryDto customer
 ) {
+
+    /**
+     * Constructor tương thích ngược 19 tham số cũ (không có customer).
+     */
+    public OrderDetailResponse(
+            Long orderId,
+            OrderStatus status,
+            Long subtotalAmount,
+            Long discountAmount,
+            Long totalAmount,
+            String receiverName,
+            String receiverPhone,
+            String shippingAddress,
+            String note,
+            String noteForDiscount,
+            String cancellationReason,
+            Instant createdAt,
+            Instant confirmedAt,
+            List<OrderItemResponse> items,
+            List<OrderStatusHistoryResponse> statusHistory,
+            DeliveryMethod deliveryMethod,
+            BigDecimal deliveryDistanceKm,
+            BigDecimal deliveryLatitude,
+            BigDecimal deliveryLongitude
+    ) {
+        this(orderId, status, subtotalAmount, discountAmount, totalAmount,
+                receiverName, receiverPhone, shippingAddress, note, noteForDiscount,
+                cancellationReason, createdAt, confirmedAt, items, statusHistory,
+                deliveryMethod, deliveryDistanceKm, deliveryLatitude, deliveryLongitude, null);
+    }
 
     /**
      * Constructor tương thích ngược 15 tham số cũ.
@@ -189,7 +221,8 @@ public record OrderDetailResponse(
                 order.getDeliveryMethod(),
                 order.getDeliveryDistanceKm(),
                 order.getDeliveryLatitude(),
-                order.getDeliveryLongitude()
+                order.getDeliveryLongitude(),
+                CustomerSummaryDto.fromEntity(order.getCustomer())
         );
     }
 }

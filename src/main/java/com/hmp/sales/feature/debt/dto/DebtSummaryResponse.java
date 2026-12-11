@@ -18,6 +18,7 @@ import java.time.Instant;
  * @param remainingAmount số tiền còn lại chưa thanh toán (VNĐ)
  * @param isCompleted     trạng thái đã tất toán hay chưa
  * @param createdAt       thời điểm tạo công nợ
+ * @param updatedAt       thời điểm cập nhật gần nhất
  * @param completeAt      thời điểm tất toán (null nếu chưa tất toán)
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -32,8 +33,29 @@ public record DebtSummaryResponse(
         Long remainingAmount,
         Boolean isCompleted,
         Instant createdAt,
+        Instant updatedAt,
         Instant completeAt
 ) {
+    /**
+     * Constructor tương thích ngược 11 tham số (mặc định {@code updatedAt = createdAt}).
+     */
+    public DebtSummaryResponse(
+            Long debtId,
+            Long orderId,
+            Long userId,
+            String customerName,
+            String customerPhone,
+            Long originalAmount,
+            Long paidAmount,
+            Long remainingAmount,
+            Boolean isCompleted,
+            Instant createdAt,
+            Instant completeAt
+    ) {
+        this(debtId, orderId, userId, customerName, customerPhone,
+                originalAmount, paidAmount, remainingAmount, isCompleted, createdAt, createdAt, completeAt);
+    }
+
     /**
      * Chuyển đổi từ entity {@link CustomerDebt} sang {@link DebtSummaryResponse}.
      *
@@ -55,6 +77,7 @@ public record DebtSummaryResponse(
                 debt.getRemainingAmount(),
                 debt.getIsCompleted(),
                 debt.getCreatedAt(),
+                debt.getUpdatedAt(),
                 debt.getCompleteAt()
         );
     }
