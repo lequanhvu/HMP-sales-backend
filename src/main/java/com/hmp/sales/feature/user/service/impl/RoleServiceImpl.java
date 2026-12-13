@@ -4,10 +4,13 @@ import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.util.AuditValueUtils;
 import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.user.dto.PermissionResponse;
 import com.hmp.sales.feature.user.dto.RolePermissionsResponse;
+import com.hmp.sales.feature.user.dto.RoleResponse;
 import com.hmp.sales.feature.user.dto.UpdateRolePermissionsRequest;
 import com.hmp.sales.feature.user.entity.Permission;
 import com.hmp.sales.feature.user.entity.Role;
+import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.RolePermission;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.PermissionRepository;
@@ -23,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,6 +46,11 @@ import java.util.stream.Collectors;
 public class RoleServiceImpl implements RoleService {
 
     private static final String ENTITY_TYPE_ROLE = "ROLE";
+    private static final Set<String> ADMIN_CRITICAL_PERMISSIONS = Set.of(
+            "ROLE_VIEW_ALL",
+            "PERMISSION_VIEW_ALL",
+            "ROLE_PERMISSION_VIEW",
+            "ROLE_PERMISSION_UPDATE");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
@@ -66,6 +75,30 @@ public class RoleServiceImpl implements RoleService {
         this.stringRedisTemplate = stringRedisTemplate;
         this.systemLogService = systemLogService;
         this.permissionAuthorizationManager = permissionAuthorizationManager;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<RoleResponse> listRoles() {
+        return roleRepository.findAllByIsDeletedFalse().stream()
+                .sorted(Comparator.comparing(Role::getId))
+                .map(RoleResponse::fromEntity)
+                .toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<PermissionResponse> listPermissions() {
+        return permissionRepository.findAllByIsDeletedFalse().stream()
+                .sorted(Comparator.comparing(Permission::getId))
+                .map(PermissionResponse::fromEntity)
+                .toList();
     }
 
     /**
@@ -106,6 +139,9 @@ public class RoleServiceImpl implements RoleService {
                 .toList();
 
         List<String> requestedNames = request.permissions() != null ? request.permissions() : List.of();
+
+        // 0. Chống tự khóa quyền quản trị phân quyền đối với vai trò ADMIN
+        validateAdminCriticalPermissions(role, requestedNames);
 
         // 1. Kiểm tra tính hợp lệ của tất cả quyền hạn được truyền lên
         List<Permission> matchedPermissions = List.of();
@@ -213,6 +249,30 @@ public class RoleServiceImpl implements RoleService {
             // thu hồi toàn bộ refresh tokens trong DB và xóa access token tương ứng trong
             // Redis (auth:access:{jti}).
             log.debug("[AdminRoleService] Yêu cầu thu hồi token cho người dùng ID={}", user.getId());
+        }
+    }
+
+    /**
+     * Đảm bảo vai trò ADMIN luôn giữ các quyền quản trị phân quyền cốt lõi
+     * nhằm ngăn chặn tình trạng Admin tự khóa quyền truy cập của chính mình.
+     *
+     * @param role           thực thể vai trò đang được cập nhật
+     * @param requestedNames danh sách tên quyền hạn mới
+     * @throws BusinessRuleException nếu vai trò ADMIN bị thiếu quyền cốt lõi
+     */
+    private void validateAdminCriticalPermissions(Role role, List<String> requestedNames) {
+        if (role.getRoleCode() != RoleCode.ADMIN) {
+            return;
+        }
+        Set<String> requestedSet = Set.copyOf(requestedNames);
+        List<String> missingCritical = ADMIN_CRITICAL_PERMISSIONS.stream()
+                .filter(perm -> !requestedSet.contains(perm))
+                .sorted()
+                .toList();
+        if (!missingCritical.isEmpty()) {
+            throw new BusinessRuleException(
+                    "Không thể gỡ bỏ các quyền quản trị phân quyền cốt lõi khỏi vai trò ADMIN: "
+                            + String.join(", ", missingCritical));
         }
     }
 

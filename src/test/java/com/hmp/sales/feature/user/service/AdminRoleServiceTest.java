@@ -4,7 +4,9 @@ import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.service.impl.RoleServiceImpl;
+import com.hmp.sales.feature.user.dto.PermissionResponse;
 import com.hmp.sales.feature.user.dto.RolePermissionsResponse;
+import com.hmp.sales.feature.user.dto.RoleResponse;
 import com.hmp.sales.feature.user.dto.UpdateRolePermissionsRequest;
 import com.hmp.sales.feature.user.entity.Permission;
 import com.hmp.sales.feature.user.entity.Role;
@@ -101,6 +103,40 @@ class AdminRoleServiceTest {
         }
 
         @Test
+        @DisplayName("listRoles: Trả về danh sách vai trò sắp xếp theo ID")
+        void listRoles_Success() {
+                Role adminRole = Role.builder()
+                                .id(1)
+                                .roleCode(RoleCode.ADMIN)
+                                .roleName("Quản trị viên")
+                                .description("Toàn quyền")
+                                .isDeleted(false)
+                                .build();
+                when(roleRepository.findAllByIsDeletedFalse()).thenReturn(List.of(customerRole, adminRole));
+
+                List<RoleResponse> roles = adminRoleService.listRoles();
+
+                assertThat(roles).hasSize(2);
+                assertThat(roles.get(0).id()).isEqualTo(1);
+                assertThat(roles.get(0).roleCode()).isEqualTo(RoleCode.ADMIN);
+                assertThat(roles.get(1).id()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("listPermissions: Trả về danh mục quyền hạn sắp xếp theo ID")
+        void listPermissions_Success() {
+                when(permissionRepository.findAllByIsDeletedFalse())
+                                .thenReturn(List.of(orderCreatePerm, priceViewPerm));
+
+                List<PermissionResponse> permissions = adminRoleService.listPermissions();
+
+                assertThat(permissions).hasSize(2);
+                assertThat(permissions.get(0).id()).isEqualTo(1);
+                assertThat(permissions.get(0).permissionName()).isEqualTo("PRODUCT_PRICE_VIEW");
+                assertThat(permissions.get(1).id()).isEqualTo(2);
+        }
+
+        @Test
         @DisplayName("getRolePermissions: Trả về danh sách quyền của vai trò thành công")
         void getRolePermissions_Success() {
                 when(roleRepository.findById(3)).thenReturn(Optional.of(customerRole));
@@ -172,5 +208,92 @@ class AdminRoleServiceTest {
                 assertThatThrownBy(() -> adminRoleService.updateRolePermissions(3, request, 999L))
                                 .isInstanceOf(BusinessRuleException.class)
                                 .hasMessageContaining("chứa các quyền không hợp lệ");
+        }
+
+        @Test
+        @DisplayName("updateRolePermissions: Chặn gỡ bỏ quyền cốt lõi của ADMIN")
+        void updateRolePermissions_AdminMissingCriticalPermission_ThrowsException() {
+                Role adminRole = Role.builder()
+                                .id(1)
+                                .roleCode(RoleCode.ADMIN)
+                                .roleName("Quản trị viên")
+                                .isDeleted(false)
+                                .build();
+                UpdateRolePermissionsRequest request = new UpdateRolePermissionsRequest(
+                                List.of("ROLE_PERMISSION_VIEW", "ROLE_PERMISSION_UPDATE", "ROLE_VIEW_ALL"));
+
+                when(roleRepository.findById(1)).thenReturn(Optional.of(adminRole));
+
+                assertThatThrownBy(() -> adminRoleService.updateRolePermissions(1, request, 999L))
+                                .isInstanceOf(BusinessRuleException.class)
+                                .hasMessageContaining("PERMISSION_VIEW_ALL");
+        }
+
+        @Test
+        @DisplayName("updateRolePermissions: Cho phép cập nhật quyền ADMIN khi giữ đủ quyền cốt lõi")
+        void updateRolePermissions_AdminWithCriticalPermissions_Success() {
+                Role adminRole = Role.builder()
+                                .id(1)
+                                .roleCode(RoleCode.ADMIN)
+                                .roleName("Quản trị viên")
+                                .isDeleted(false)
+                                .build();
+                Permission roleViewAll = Permission.builder()
+                                .id(8)
+                                .permissionName("ROLE_VIEW_ALL")
+                                .module("ROLE")
+                                .isDeleted(false)
+                                .build();
+                Permission permViewAll = Permission.builder()
+                                .id(9)
+                                .permissionName("PERMISSION_VIEW_ALL")
+                                .module("ROLE")
+                                .isDeleted(false)
+                                .build();
+                Permission rolePermView = Permission.builder()
+                                .id(10)
+                                .permissionName("ROLE_PERMISSION_VIEW")
+                                .module("ROLE")
+                                .isDeleted(false)
+                                .build();
+                Permission rolePermUpdate = Permission.builder()
+                                .id(11)
+                                .permissionName("ROLE_PERMISSION_UPDATE")
+                                .module("ROLE")
+                                .isDeleted(false)
+                                .build();
+                List<String> newPermNames = List.of(
+                                "ROLE_VIEW_ALL",
+                                "PERMISSION_VIEW_ALL",
+                                "ROLE_PERMISSION_VIEW",
+                                "ROLE_PERMISSION_UPDATE");
+                UpdateRolePermissionsRequest request = new UpdateRolePermissionsRequest(newPermNames);
+
+                when(roleRepository.findById(1)).thenReturn(Optional.of(adminRole));
+                when(permissionRepository.findByPermissionNameInAndIsDeletedFalse(newPermNames))
+                                .thenReturn(List.of(roleViewAll, permViewAll, rolePermView, rolePermUpdate));
+                when(rolePermissionRepository.findPermissionsByRoleId(1))
+                                .thenReturn(List.of(roleViewAll, permViewAll, rolePermView, rolePermUpdate));
+                RolePermission rp0 = new RolePermission(adminRole, roleViewAll);
+                rp0.setIsDeleted(false);
+                RolePermission rp1 = new RolePermission(adminRole, permViewAll);
+                rp1.setIsDeleted(false);
+                RolePermission rp2 = new RolePermission(adminRole, rolePermView);
+                rp2.setIsDeleted(false);
+                RolePermission rp3 = new RolePermission(adminRole, rolePermUpdate);
+                rp3.setIsDeleted(false);
+                when(rolePermissionRepository.findByIdRoleId(1)).thenReturn(List.of(rp0, rp1, rp2, rp3));
+                when(userRepository.findByRoleCode(RoleCode.ADMIN)).thenReturn(List.of());
+
+                RolePermissionsResponse response = adminRoleService.updateRolePermissions(1, request, 999L);
+
+                assertThat(response.roleId()).isEqualTo(1);
+                assertThat(response.permissions())
+                                .containsExactlyInAnyOrder(
+                                                "ROLE_VIEW_ALL",
+                                                "PERMISSION_VIEW_ALL",
+                                                "ROLE_PERMISSION_VIEW",
+                                                "ROLE_PERMISSION_UPDATE");
+                verify(permissionAuthorizationManager).loadCache();
         }
 }

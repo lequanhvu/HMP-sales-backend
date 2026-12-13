@@ -11,6 +11,7 @@ import com.hmp.sales.feature.debt.service.DebtService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +19,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 /**
  * REST Controller chỉ đọc dành cho Khách hàng xem công nợ và lịch sử thanh toán của chính mình (/api/v1/debts).
@@ -43,7 +46,10 @@ public class CustomerDebtController {
     /**
      * Lấy danh sách công nợ của khách hàng đang đăng nhập.
      *
+     * @param orderId        lọc theo mã đơn hàng (tùy chọn)
      * @param isCompleted    lọc theo trạng thái tất toán (tùy chọn)
+     * @param updatedFrom    lọc theo ngày cập nhật từ (YYYY-MM-DD)
+     * @param updatedTo      lọc theo ngày cập nhật đến (YYYY-MM-DD)
      * @param page           chỉ số trang (0-indexed)
      * @param size           số bản ghi mỗi trang
      * @param authentication thông tin xác thực khách hàng
@@ -51,7 +57,10 @@ public class CustomerDebtController {
      */
     @GetMapping
     public ResponseEntity<ApiSuccessResponse<PageResponse<DebtSummaryResponse>>> getMyDebts(
+            @RequestParam(required = false) Long orderId,
             @RequestParam(required = false) Boolean isCompleted,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate updatedFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate updatedTo,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
             Authentication authentication
@@ -59,9 +68,10 @@ public class CustomerDebtController {
         Long customerId = SecurityUtils.extractUserId(authentication);
         int resolvedPage = PaginationUtils.resolvePage(page, appProperties);
         int resolvedSize = PaginationUtils.resolveSize(size, appProperties);
-        Pageable pageable = PageRequest.of(resolvedPage, resolvedSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Pageable pageable = PageRequest.of(resolvedPage, resolvedSize, Sort.by(Sort.Direction.DESC, "updatedAt"));
 
-        PageResponse<DebtSummaryResponse> result = debtService.getMyDebts(customerId, isCompleted, pageable);
+        PageResponse<DebtSummaryResponse> result = debtService.getMyDebts(
+                customerId, orderId, isCompleted, updatedFrom, updatedTo, pageable);
         return ResponseEntity.ok(ApiSuccessResponse.success("Lấy danh sách công nợ thành công.", result));
     }
 
@@ -80,5 +90,22 @@ public class CustomerDebtController {
         Long customerId = SecurityUtils.extractUserId(authentication);
         DebtDetailResponse result = debtService.getMyDebtDetail(customerId, debtId);
         return ResponseEntity.ok(ApiSuccessResponse.success("Lấy chi tiết công nợ thành công.", result));
+    }
+
+    /**
+     * Xem chi tiết công nợ theo mã đơn hàng của chính khách hàng.
+     *
+     * @param orderId        ID đơn hàng
+     * @param authentication thông tin xác thực khách hàng
+     * @return chi tiết công nợ của đơn hàng
+     */
+    @GetMapping("/order/{orderId}")
+    public ResponseEntity<ApiSuccessResponse<DebtDetailResponse>> getMyDebtByOrderId(
+            @PathVariable Long orderId,
+            Authentication authentication
+    ) {
+        Long customerId = SecurityUtils.extractUserId(authentication);
+        DebtDetailResponse result = debtService.getMyDebtByOrderId(customerId, orderId);
+        return ResponseEntity.ok(ApiSuccessResponse.success("Lấy chi tiết công nợ theo đơn hàng thành công.", result));
     }
 }

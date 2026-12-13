@@ -93,13 +93,44 @@ public final class CustomerDebtSpecification {
      * @return {@link Specification} cho {@link CustomerDebt}
      */
     public static Specification<CustomerDebt> forCustomer(Long userId, Boolean isCompleted) {
+        return forCustomer(userId, null, isCompleted, null, null);
+    }
+
+    /**
+     * Tạo Specification cho khách hàng xem và lọc công nợ của chính mình.
+     *
+     * @param userId      ID khách hàng đang đăng nhập
+     * @param orderId     lọc theo mã đơn hàng (tùy chọn)
+     * @param isCompleted lọc theo trạng thái tất toán (tùy chọn)
+     * @param updatedFrom lọc theo ngày cập nhật từ (tùy chọn)
+     * @param updatedTo   lọc theo ngày cập nhật đến (tùy chọn)
+     * @return {@link Specification} cho {@link CustomerDebt}
+     */
+    public static Specification<CustomerDebt> forCustomer(
+            Long userId,
+            Long orderId,
+            Boolean isCompleted,
+            LocalDate updatedFrom,
+            LocalDate updatedTo
+    ) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.isFalse(root.get("isDeleted")));
             predicates.add(cb.equal(root.get("customer").get("id"), userId));
 
+            if (orderId != null) {
+                predicates.add(cb.equal(root.get("order").get("id"), orderId));
+            }
             if (isCompleted != null) {
                 predicates.add(cb.equal(root.get("isCompleted"), isCompleted));
+            }
+            if (updatedFrom != null) {
+                Instant fromInstant = updatedFrom.atStartOfDay().toInstant(ZoneOffset.UTC);
+                predicates.add(cb.greaterThanOrEqualTo(root.get("updatedAt"), fromInstant));
+            }
+            if (updatedTo != null) {
+                Instant toInstant = updatedTo.atTime(LocalTime.MAX).toInstant(ZoneOffset.UTC);
+                predicates.add(cb.lessThanOrEqualTo(root.get("updatedAt"), toInstant));
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };

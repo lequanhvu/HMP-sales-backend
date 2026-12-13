@@ -80,6 +80,26 @@ public interface DebtService {
     PageResponse<DebtSummaryResponse> getMyDebts(Long customerId, Boolean isCompleted, Pageable pageable);
 
     /**
+     * Khách hàng xem và lọc danh sách công nợ của chính mình.
+     *
+     * @param customerId  ID khách hàng đang đăng nhập
+     * @param orderId     lọc theo mã đơn hàng (tùy chọn)
+     * @param isCompleted lọc theo trạng thái tất toán (tùy chọn)
+     * @param updatedFrom lọc theo ngày cập nhật từ (tùy chọn)
+     * @param updatedTo   lọc theo ngày cập nhật đến (tùy chọn)
+     * @param pageable    thông tin phân trang
+     * @return danh sách tóm tắt công nợ của khách hàng
+     */
+    PageResponse<DebtSummaryResponse> getMyDebts(
+            Long customerId,
+            Long orderId,
+            Boolean isCompleted,
+            LocalDate updatedFrom,
+            LocalDate updatedTo,
+            Pageable pageable
+    );
+
+    /**
      * Khách hàng xem chi tiết một công nợ và lịch sử thanh toán của chính mình.
      *
      * @param customerId ID khách hàng đang đăng nhập
@@ -87,4 +107,13 @@ public interface DebtService {
      * @return chi tiết công nợ
      */
     DebtDetailResponse getMyDebtDetail(Long customerId, Long debtId);
+
+    /**
+     * Khách hàng xem chi tiết công nợ theo mã đơn hàng của chính mình.
+     *
+     * @param customerId ID khách hàng đang đăng nhập
+     * @param orderId    ID đơn hàng
+     * @return chi tiết công nợ
+     */
+    DebtDetailResponse getMyDebtByOrderId(Long customerId, Long orderId);
 }

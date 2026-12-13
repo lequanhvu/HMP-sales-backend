@@ -3347,6 +3347,54 @@ The exact Google account-linking payload remains `TBD` until the frontend/admin 
 
 # 14. Admin permission APIs
 
+## 14.0 List roles & permissions catalog
+
+```http
+GET /api/v1/admin/roles
+```
+
+### Success response — 200
+
+```json
+{
+  "statusCode": 200,
+  "data": [
+    {
+      "id": 1,
+      "roleCode": "ADMIN",
+      "roleName": "Quản trị viên",
+      "description": "Vai trò có toàn quyền quản trị hệ thống"
+    }
+  ],
+  "message": "Thành công",
+  "timestamp": "2026-10-01T10:00:00"
+}
+```
+
+```http
+GET /api/v1/admin/permissions
+```
+
+### Success response — 200
+
+```json
+{
+  "statusCode": 200,
+  "data": [
+    {
+      "id": 1,
+      "permissionName": "PRODUCT_PRICE_VIEW",
+      "module": "PRODUCT",
+      "apiPath": "/api/v1/products/price",
+      "method": "GET",
+      "description": "Xem giá sản phẩm (quyền cấu hình được bởi Admin)"
+    }
+  ],
+  "message": "Thành công",
+  "timestamp": "2026-10-01T10:00:00"
+}
+```
+
 ## 14.1 View role permissions
 
 ```http
@@ -4855,5 +4903,6 @@ Orders and order items are stored and processed directly in PostgreSQL without a
 - Body: `amount` (bắt buộc `> 0` và `<= remainingAmount`), `paymentMethod` (`CASH` | `BANK_TRANSFER`), `note`, `image` (upload R2 thư mục `debts`) / `imageEvidence`.
 
 ## 25.5 Customer view own debts (Customer — Read-only)
-- `GET /api/v1/debts?isCompleted=&page=0&size=20` (quyền `DEBT_VIEW_OWN`)
+- `GET /api/v1/debts?orderId=&isCompleted=&updatedFrom=&updatedTo=&page=0&size=20` (quyền `DEBT_VIEW_OWN`, luôn lọc cứng theo `customerId` từ JWT)
 - `GET /api/v1/debts/{debtId}` (quyền `DEBT_VIEW_OWN`, trả 403 nếu xem công nợ của khách khác)
+- `GET /api/v1/debts/order/{orderId}` (quyền `DEBT_VIEW_OWN`, tra cứu công nợ theo đơn hàng của chính khách hàng, trả 403 nếu đơn hàng/công nợ thuộc khách hàng khác)

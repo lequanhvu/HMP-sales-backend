@@ -254,6 +254,8 @@ public class DataInitializer implements ApplicationRunner {
             new Object[]{"SYSTEM_SETTING_VIEW",       "SYSTEM",   "/api/v1/admin/settings",                       "GET",    "Xem danh sách cấu hình hệ thống"},
             new Object[]{"SYSTEM_SETTING_UPDATE",     "SYSTEM",   "/api/v1/admin/settings/{key}",                 "PUT",    "Cập nhật cấu hình hệ thống"},
             // --- ROLE module ---
+            new Object[]{"ROLE_VIEW_ALL",             "ROLE",     "/api/v1/admin/roles",                          "GET",    "Xem danh sách vai trò trong hệ thống"},
+            new Object[]{"PERMISSION_VIEW_ALL",       "ROLE",     "/api/v1/admin/permissions",                    "GET",    "Xem danh mục toàn bộ quyền hạn trong hệ thống"},
             new Object[]{"ROLE_PERMISSION_VIEW",      "ROLE",     "/api/v1/admin/roles/{id}/permissions",         "GET",    "Xem danh sách quyền hạn của vai trò"},
             new Object[]{"ROLE_PERMISSION_UPDATE",    "ROLE",     "/api/v1/admin/roles/{id}/permissions",         "PUT",    "Thay đổi danh sách quyền hạn của vai trò"},
             // --- NOTIFICATION module ---
@@ -340,7 +342,7 @@ public class DataInitializer implements ApplicationRunner {
             "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
             "SYSTEM_LOG_VIEW", "SYSTEM_SETTING_VIEW", "SYSTEM_SETTING_UPDATE",
-            "ROLE_PERMISSION_VIEW", "ROLE_PERMISSION_UPDATE",
+            "ROLE_VIEW_ALL", "PERMISSION_VIEW_ALL", "ROLE_PERMISSION_VIEW", "ROLE_PERMISSION_UPDATE",
             "FILE_UPLOAD",
             "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE",
             "DEBT_VIEW_ALL", "DEBT_MANAGE", "DEBT_VIEW_OWN"

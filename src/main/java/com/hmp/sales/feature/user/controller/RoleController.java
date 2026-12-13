@@ -3,6 +3,7 @@ package com.hmp.sales.feature.user.controller;
 import com.hmp.sales.common.response.ApiSuccessResponse;
 import com.hmp.sales.common.util.SecurityUtils;
 import com.hmp.sales.feature.user.dto.RolePermissionsResponse;
+import com.hmp.sales.feature.user.dto.RoleResponse;
 import com.hmp.sales.feature.user.dto.UpdateRolePermissionsRequest;
 import com.hmp.sales.feature.user.service.RoleService;
 import jakarta.validation.Valid;
@@ -15,6 +16,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * REST Controller quản lý phân quyền vai trò (Role & Permission) dành cho
@@ -38,6 +41,19 @@ public class RoleController {
      */
     public RoleController(RoleService roleService) {
         this.roleService = roleService;
+    }
+
+    /**
+     * Lấy danh sách toàn bộ vai trò người dùng trong hệ thống.
+     * <p>
+     * Yêu cầu quyền {@code ROLE_VIEW_ALL}.
+     *
+     * @return danh sách vai trò
+     */
+    @GetMapping
+    public ResponseEntity<ApiSuccessResponse<List<RoleResponse>>> listRoles() {
+        List<RoleResponse> response = roleService.listRoles();
+        return ResponseEntity.ok(ApiSuccessResponse.success(response));
     }
 
     /**

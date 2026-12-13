@@ -259,7 +259,25 @@ public class DebtServiceImpl implements DebtService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<DebtSummaryResponse> getMyDebts(Long customerId, Boolean isCompleted, Pageable pageable) {
-        Specification<CustomerDebt> spec = CustomerDebtSpecification.forCustomer(customerId, isCompleted);
+        return getMyDebts(customerId, null, isCompleted, null, null, pageable);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<DebtSummaryResponse> getMyDebts(
+            Long customerId,
+            Long orderId,
+            Boolean isCompleted,
+            LocalDate updatedFrom,
+            LocalDate updatedTo,
+            Pageable pageable
+    ) {
+        DateUtils.validateDateRange(updatedFrom, updatedTo);
+        Specification<CustomerDebt> spec = CustomerDebtSpecification.forCustomer(
+                customerId, orderId, isCompleted, updatedFrom, updatedTo);
         Page<CustomerDebt> page = customerDebtRepository.findAll(spec, pageable);
         return PageResponse.from(page.map(DebtSummaryResponse::fromEntity));
     }
@@ -275,6 +293,21 @@ public class DebtServiceImpl implements DebtService {
 
         if (debt.getCustomer() == null || !debt.getCustomer().getId().equals(customerId)) {
             throw new UnauthorizedOperationException("Bạn không có quyền xem thông tin công nợ này.");
+        }
+        return buildDebtDetailResponse(debt);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public DebtDetailResponse getMyDebtByOrderId(Long customerId, Long orderId) {
+        CustomerDebt debt = customerDebtRepository.findByOrderIdAndIsDeletedFalse(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn hàng #" + orderId + " chưa có bản ghi công nợ."));
+
+        if (debt.getCustomer() == null || !debt.getCustomer().getId().equals(customerId)) {
+            throw new UnauthorizedOperationException("Bạn không có quyền xem thông tin công nợ của đơn hàng này.");
         }
         return buildDebtDetailResponse(debt);
     }

@@ -291,4 +291,25 @@ class DebtServiceImplTest {
                 org.springframework.data.domain.PageRequest.of(0, 10)))
                 .isInstanceOf(BusinessRuleException.class);
     }
+
+    @Test
+    @DisplayName("getMyDebtByOrderId - Khách hàng xem công nợ theo đơn hàng của mình thành công")
+    void getMyDebtByOrderId_owner_success() {
+        when(customerDebtRepository.findByOrderIdAndIsDeletedFalse(10025L)).thenReturn(Optional.of(debt));
+        when(debtPaymentRepository.findByDebtIdAndIsDeletedFalseOrderByPaymentDateDescIdDesc(1L)).thenReturn(List.of());
+
+        DebtDetailResponse response = debtService.getMyDebtByOrderId(10L, 10025L);
+
+        assertThat(response.debtId()).isEqualTo(1L);
+        assertThat(response.orderId()).isEqualTo(10025L);
+    }
+
+    @Test
+    @DisplayName("getMyDebtByOrderId - Khách hàng xem công nợ đơn hàng người khác bị từ chối 403")
+    void getMyDebtByOrderId_otherCustomer_throwsUnauthorizedOperationException() {
+        when(customerDebtRepository.findByOrderIdAndIsDeletedFalse(10025L)).thenReturn(Optional.of(debt));
+
+        assertThatThrownBy(() -> debtService.getMyDebtByOrderId(otherCustomer.getId(), 10025L))
+                .isInstanceOf(UnauthorizedOperationException.class);
+    }
 }

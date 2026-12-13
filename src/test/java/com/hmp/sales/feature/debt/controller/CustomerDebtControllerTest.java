@@ -63,11 +63,35 @@ class CustomerDebtControllerTest {
                 5_000_000L, 1_000_000L, 4_000_000L, false, Instant.now(), null);
         PageResponse<DebtSummaryResponse> page = PageResponse.from(new PageImpl<>(List.of(summary), PageRequest.of(0, 20), 1));
 
-        when(debtService.getMyDebts(eq(10L), any(), any())).thenReturn(page);
+        when(debtService.getMyDebts(eq(10L), any(), any(), any(), any(), any())).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/debts").principal(authentication))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.result[0].debtId").value(1));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/debts/order/{orderId} - Khách hàng xem công nợ theo đơn hàng của mình trả về 200")
+    void getMyDebtByOrderId_success_returns200() throws Exception {
+        DebtDetailResponse detail = new DebtDetailResponse(
+                1L, 10025L, 10L, "Nguyễn Văn Khách", "0987654321",
+                5_000_000L, 1_000_000L, 4_000_000L, false, Instant.now(), Instant.now(), null, List.of());
+        when(debtService.getMyDebtByOrderId(10L, 10025L)).thenReturn(detail);
+
+        mockMvc.perform(get("/api/v1/debts/order/10025").principal(authentication))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orderId").value(10025))
+                .andExpect(jsonPath("$.data.remainingAmount").value(4000000));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/debts/order/{orderId} - Xem công nợ theo đơn hàng của người khác trả về 403")
+    void getMyDebtByOrderId_forbidden_returns403() throws Exception {
+        when(debtService.getMyDebtByOrderId(10L, 99999L))
+                .thenThrow(new UnauthorizedOperationException("Bạn không có quyền xem thông tin công nợ của đơn hàng này."));
+
+        mockMvc.perform(get("/api/v1/debts/order/99999").principal(authentication))
+                .andExpect(status().isForbidden());
     }
 
     @Test

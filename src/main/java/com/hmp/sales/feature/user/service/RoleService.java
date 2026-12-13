@@ -1,7 +1,11 @@
 package com.hmp.sales.feature.user.service;
 
+import com.hmp.sales.feature.user.dto.PermissionResponse;
 import com.hmp.sales.feature.user.dto.RolePermissionsResponse;
+import com.hmp.sales.feature.user.dto.RoleResponse;
 import com.hmp.sales.feature.user.dto.UpdateRolePermissionsRequest;
+
+import java.util.List;
 
 /**
  * Service quản lý vai trò và phân quyền (Role & Permission) dành cho Admin.
@@ -16,6 +20,20 @@ import com.hmp.sales.feature.user.dto.UpdateRolePermissionsRequest;
  */
 
 public interface RoleService {
+
+    /**
+     * Lấy danh sách toàn bộ vai trò đang hoạt động trong hệ thống.
+     *
+     * @return danh sách {@link RoleResponse}
+     */
+    List<RoleResponse> listRoles();
+
+    /**
+     * Lấy danh mục toàn bộ quyền hạn đang hoạt động trong hệ thống.
+     *
+     * @return danh sách {@link PermissionResponse}
+     */
+    List<PermissionResponse> listPermissions();
 
     /**
      * Lấy danh sách các quyền hạn đang hoạt động của một vai trò theo ID.
