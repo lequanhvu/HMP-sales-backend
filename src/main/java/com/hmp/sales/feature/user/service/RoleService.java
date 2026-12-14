@@ -57,7 +57,7 @@ public interface RoleService {
      * <li>Sau khi commit thành công, kích hoạt cơ chế forced token revocation:
      * xóa access token (Redis) và đánh dấu thu hồi refresh token (PostgreSQL)
      * của toàn bộ người dùng thuộc vai trò này.</li>
-     * <li>Ghi nhật ký kiểm toán hệ thống qua {@code SystemLogService}.</li>
+     * <li>Phát sự kiện kiểm toán hệ thống ({@code SystemAuditEvent}).</li>
      * </ol>
      *
      * @param roleId  định danh vai trò cần cập nhật

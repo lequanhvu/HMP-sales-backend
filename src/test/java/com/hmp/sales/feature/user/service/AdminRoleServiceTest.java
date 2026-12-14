@@ -2,7 +2,7 @@ package com.hmp.sales.feature.user.service;
 
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.service.impl.RoleServiceImpl;
 import com.hmp.sales.feature.user.dto.PermissionResponse;
 import com.hmp.sales.feature.user.dto.RolePermissionsResponse;
@@ -22,9 +22,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.util.ArrayList;
@@ -59,7 +61,7 @@ class AdminRoleServiceTest {
         private StringRedisTemplate stringRedisTemplate;
 
         @Mock
-        private SystemLogService systemLogService;
+        private ApplicationEventPublisher eventPublisher;
 
         @Mock
         private PermissionAuthorizationManager permissionAuthorizationManager;
@@ -78,8 +80,8 @@ class AdminRoleServiceTest {
                                 rolePermissionRepository,
                                 userRepository,
                                 stringRedisTemplate,
-                                systemLogService,
-                                permissionAuthorizationManager);
+                                permissionAuthorizationManager,
+                                eventPublisher);
                 customerRole = Role.builder()
                                 .id(3)
                                 .roleCode(RoleCode.CUSTOMER)
@@ -185,14 +187,15 @@ class AdminRoleServiceTest {
 
                 verify(rolePermissionRepository).saveAll(anyList());
                 verify(permissionAuthorizationManager).loadCache();
-                verify(systemLogService).logWithChange(
-                                eq(999L),
-                                eq("ROLE_PERMISSIONS_UPDATED"),
-                                eq("ROLE"),
-                                eq(3L),
-                                any(),
-                                eq("{\"permissions\":[\"ORDER_CREATE\"]}"),
-                                eq("{\"permissions\":[\"ORDER_CREATE\",\"PRODUCT_PRICE_VIEW\"]}"));
+                ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+                verify(eventPublisher).publishEvent(captor.capture());
+                SystemAuditEvent event = captor.getValue();
+                assertThat(event.actorId()).isEqualTo(999L);
+                assertThat(event.action()).isEqualTo("ROLE_PERMISSIONS_UPDATED");
+                assertThat(event.entityType()).isEqualTo("ROLE");
+                assertThat(event.entityId()).isEqualTo(3L);
+                assertThat(event.oldValue()).isEqualTo("{\"permissions\":[\"ORDER_CREATE\"]}");
+                assertThat(event.newValue()).isEqualTo("{\"permissions\":[\"ORDER_CREATE\",\"PRODUCT_PRICE_VIEW\"]}");
         }
 
         @Test

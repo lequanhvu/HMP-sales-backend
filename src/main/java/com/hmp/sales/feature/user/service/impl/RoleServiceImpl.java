@@ -3,7 +3,7 @@ package com.hmp.sales.feature.user.service.impl;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.util.AuditValueUtils;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.dto.PermissionResponse;
 import com.hmp.sales.feature.user.dto.RolePermissionsResponse;
 import com.hmp.sales.feature.user.dto.RoleResponse;
@@ -21,6 +21,8 @@ import com.hmp.sales.feature.user.service.RoleService;
 import com.hmp.sales.security.PermissionAuthorizationManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,24 +59,28 @@ public class RoleServiceImpl implements RoleService {
     private final RolePermissionRepository rolePermissionRepository;
     private final UserRepository userRepository;
     private final StringRedisTemplate stringRedisTemplate;
-    private final SystemLogService systemLogService;
     private final PermissionAuthorizationManager permissionAuthorizationManager;
+    private final ApplicationEventPublisher eventPublisher;
 
+    /**
+     * Khởi tạo RoleServiceImpl với các phụ thuộc cần thiết.
+     */
+    @Autowired
     public RoleServiceImpl(
             RoleRepository roleRepository,
             PermissionRepository permissionRepository,
             RolePermissionRepository rolePermissionRepository,
             UserRepository userRepository,
             StringRedisTemplate stringRedisTemplate,
-            SystemLogService systemLogService,
-            PermissionAuthorizationManager permissionAuthorizationManager) {
+            PermissionAuthorizationManager permissionAuthorizationManager,
+            @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
         this.rolePermissionRepository = rolePermissionRepository;
         this.userRepository = userRepository;
         this.stringRedisTemplate = stringRedisTemplate;
-        this.systemLogService = systemLogService;
         this.permissionAuthorizationManager = permissionAuthorizationManager;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -215,14 +221,16 @@ public class RoleServiceImpl implements RoleService {
                 .sorted()
                 .toList();
 
-        systemLogService.logWithChange(
-                actorId,
-                "ROLE_PERMISSIONS_UPDATED",
-                ENTITY_TYPE_ROLE,
-                Long.valueOf(roleId),
-                "Admin cập nhật quyền cho vai trò " + role.getRoleCode() + ": " + requestedNames,
-                AuditValueUtils.toJson(Map.of("permissions", oldPermissions)),
-                AuditValueUtils.toJson(Map.of("permissions", newPermissions)));
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    actorId,
+                    "ROLE_PERMISSIONS_UPDATED",
+                    ENTITY_TYPE_ROLE,
+                    Long.valueOf(roleId),
+                    "Admin cập nhật quyền cho vai trò " + role.getRoleCode() + ": " + requestedNames,
+                    AuditValueUtils.toJson(Map.of("permissions", oldPermissions)),
+                    AuditValueUtils.toJson(Map.of("permissions", newPermissions))));
+        }
 
         return new RolePermissionsResponse(role.getId(), role.getRoleName(), requestedNames);
     }

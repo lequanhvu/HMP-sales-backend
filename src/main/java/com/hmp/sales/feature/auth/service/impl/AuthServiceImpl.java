@@ -14,7 +14,8 @@ import com.hmp.sales.feature.auth.service.RefreshTokenService.RefreshTokenPair;
 import com.hmp.sales.feature.auth.util.CookieUtils;
 import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SecurityAuditEvent;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.entity.AuthProvider;
 import com.hmp.sales.feature.user.entity.Role;
 import com.hmp.sales.feature.user.entity.RoleCode;
@@ -52,7 +53,6 @@ public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final AppProperties appProperties;
-    private final SystemLogService systemLogService;
     private final ApplicationEventPublisher eventPublisher;
 
     /**
@@ -64,8 +64,7 @@ public class AuthServiceImpl implements AuthService {
      * @param userRepository      repository người dùng
      * @param roleRepository      repository vai trò (để lấy Role CUSTOMER)
      * @param appProperties       cấu hình ứng dụng (refreshExpirationDays)
-     * @param systemLogService    service ghi nhật ký hệ thống
-     * @param eventPublisher      publisher phát sự kiện đồng bộ chỉ mục tìm kiếm RAM
+     * @param eventPublisher      publisher phát sự kiện đồng bộ chỉ mục tìm kiếm và nhật ký hệ thống
      */
     @Autowired
     public AuthServiceImpl(
@@ -75,7 +74,6 @@ public class AuthServiceImpl implements AuthService {
             UserRepository userRepository,
             RoleRepository roleRepository,
             AppProperties appProperties,
-            SystemLogService systemLogService,
             @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.googleAuthService = googleAuthService;
         this.jwtTokenService = jwtTokenService;
@@ -83,12 +81,11 @@ public class AuthServiceImpl implements AuthService {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.appProperties = appProperties;
-        this.systemLogService = systemLogService;
         this.eventPublisher = eventPublisher;
     }
 
     /**
-     * Constructor tương thích ngược cho unit test cũ.
+     * Constructor tương thích cho unit test không truyền eventPublisher.
      */
     public AuthServiceImpl(
             GoogleAuthService googleAuthService,
@@ -96,10 +93,9 @@ public class AuthServiceImpl implements AuthService {
             RefreshTokenService refreshTokenService,
             UserRepository userRepository,
             RoleRepository roleRepository,
-            AppProperties appProperties,
-            SystemLogService systemLogService) {
+            AppProperties appProperties) {
         this(googleAuthService, jwtTokenService, refreshTokenService, userRepository,
-                roleRepository, appProperties, systemLogService, null);
+                roleRepository, appProperties, null);
     }
 
     /**
@@ -137,8 +133,11 @@ public class AuthServiceImpl implements AuthService {
         }
 
         if (UserStatus.LOCKED.equals(user.getStatus())) {
-            systemLogService.logSecurityEvent(user.getId(), "LOGIN_BLOCKED_LOCKED_ACCOUNT", "USER", user.getId(),
-                    "Chặn đăng nhập tài khoản đã bị khóa: " + AuditValueUtils.maskEmail(user.getEmail()));
+            if (eventPublisher != null) {
+                eventPublisher.publishEvent(SecurityAuditEvent.of(
+                        user.getId(), "LOGIN_BLOCKED_LOCKED_ACCOUNT", "USER", user.getId(),
+                        "Chặn đăng nhập tài khoản đã bị khóa: " + AuditValueUtils.maskEmail(user.getEmail())));
+            }
             throw new UnauthorizedOperationException("Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.");
         }
 
@@ -234,9 +233,10 @@ public class AuthServiceImpl implements AuthService {
 
         User saved = userRepository.save(newUser);
         log.info("Tạo tài khoản CUSTOMER mới cho email={}", payload.email());
-        systemLogService.log(saved.getId(), "CUSTOMER_REGISTERED", "USER", saved.getId(),
-                "Khách hàng đăng ký tài khoản qua Google: " + AuditValueUtils.maskEmail(saved.getEmail()));
         if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.of(
+                    saved.getId(), "CUSTOMER_REGISTERED", "USER", saved.getId(),
+                    "Khách hàng đăng ký tài khoản qua Google: " + AuditValueUtils.maskEmail(saved.getEmail())));
             eventPublisher.publishEvent(new SearchIndexInvalidationEvent(
                     SearchResourceType.USER, saved.getId(), SearchIndexInvalidationEvent.Operation.UPSERT));
         }

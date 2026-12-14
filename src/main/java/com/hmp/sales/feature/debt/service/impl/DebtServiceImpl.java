@@ -22,10 +22,11 @@ import com.hmp.sales.feature.file.service.FileStorageService;
 import com.hmp.sales.feature.order.entity.Order;
 import com.hmp.sales.feature.order.entity.OrderStatus;
 import com.hmp.sales.feature.order.repository.OrderRepository;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -49,7 +50,7 @@ public class DebtServiceImpl implements DebtService {
     private final DebtPaymentRepository debtPaymentRepository;
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
-    private final SystemLogService systemLogService;
+    private final ApplicationEventPublisher eventPublisher;
     private final FileStorageService fileStorageService;
 
     /**
@@ -59,7 +60,7 @@ public class DebtServiceImpl implements DebtService {
      * @param debtPaymentRepository  repository lịch sử thanh toán
      * @param orderRepository        repository đơn hàng
      * @param userRepository         repository người dùng
-     * @param systemLogService       service ghi nhật ký kiểm toán
+     * @param eventPublisher         publisher phát sự kiện kiểm toán hệ thống
      * @param fileStorageService     service lưu trữ ảnh Cloudflare R2 (tùy chọn)
      */
     @Autowired
@@ -68,13 +69,13 @@ public class DebtServiceImpl implements DebtService {
             DebtPaymentRepository debtPaymentRepository,
             OrderRepository orderRepository,
             UserRepository userRepository,
-            SystemLogService systemLogService,
+            @Autowired(required = false) ApplicationEventPublisher eventPublisher,
             @Autowired(required = false) FileStorageService fileStorageService) {
         this.customerDebtRepository = customerDebtRepository;
         this.debtPaymentRepository = debtPaymentRepository;
         this.orderRepository = orderRepository;
         this.userRepository = userRepository;
-        this.systemLogService = systemLogService;
+        this.eventPublisher = eventPublisher;
         this.fileStorageService = fileStorageService;
     }
 
@@ -145,8 +146,12 @@ public class DebtServiceImpl implements DebtService {
             debtPaymentRepository.save(initialPayment);
         }
 
-        systemLogService.log(staffId, "DEBT_CREATED", "DEBT", savedDebt.getId(),
-                "Khởi tạo công nợ cho đơn hàng #" + order.getId() + " (Nợ gốc: " + originalAmount + ", Đã trả: " + initialPaid + ")");
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.of(
+                    staffId, "DEBT_CREATED", "DEBT", savedDebt.getId(),
+                    "Khởi tạo công nợ cho đơn hàng #" + order.getId()
+                            + " (Nợ gốc: " + originalAmount + ", Đã trả: " + initialPaid + ")"));
+        }
 
         return buildDebtDetailResponse(savedDebt);
     }
@@ -246,9 +251,12 @@ public class DebtServiceImpl implements DebtService {
 
         CustomerDebt savedDebt = customerDebtRepository.save(debt);
 
-        systemLogService.log(staffId, "DEBT_PAYMENT_RECORDED", "DEBT", savedDebt.getId(),
-                "Ghi nhận thanh toán " + amount + " VNĐ cho công nợ #" + savedDebt.getId()
-                        + " (Còn lại: " + updatedRemaining + " VNĐ)");
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.of(
+                    staffId, "DEBT_PAYMENT_RECORDED", "DEBT", savedDebt.getId(),
+                    "Ghi nhận thanh toán " + amount + " VNĐ cho công nợ #" + savedDebt.getId()
+                            + " (Còn lại: " + updatedRemaining + " VNĐ)"));
+        }
 
         return buildDebtDetailResponse(savedDebt);
     }

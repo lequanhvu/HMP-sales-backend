@@ -7,7 +7,7 @@ import com.hmp.sales.feature.product.entity.Unit;
 import com.hmp.sales.feature.product.entity.UnitStatus;
 import com.hmp.sales.feature.product.repository.UnitRepository;
 import com.hmp.sales.feature.product.service.impl.UnitServiceImpl;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,7 +39,7 @@ class UnitServiceImplTest {
     private UnitRepository unitRepository;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private UnitServiceImpl unitService;

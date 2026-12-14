@@ -71,6 +71,12 @@
 			<version>2.29.17</version>
 		</dependency>
 
+		<!-- thư viện phân tích User-Agent trình duyệt và thiết bị (Singleton Parser) -->
+		<dependency>
+			<groupId>com.github.ua-parser</groupId>
+			<artifactId>uap-java</artifactId>
+			<version>1.6.1</version>
+		</dependency>
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>

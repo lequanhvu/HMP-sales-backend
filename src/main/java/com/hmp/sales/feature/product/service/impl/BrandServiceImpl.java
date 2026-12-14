@@ -13,7 +13,7 @@ import com.hmp.sales.feature.product.repository.BrandRepository;
 import com.hmp.sales.feature.product.service.BrandService;
 import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,7 +36,6 @@ import java.util.stream.Collectors;
 public class BrandServiceImpl implements BrandService {
 
     private final BrandRepository brandRepository;
-    private final SystemLogService systemLogService;
     private ApplicationEventPublisher eventPublisher;
 
     @Autowired(required = false)
@@ -54,15 +53,32 @@ public class BrandServiceImpl implements BrandService {
         }
     }
 
+    private void publishAuditEvent(SystemAuditEvent event) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(event);
+        }
+    }
+
     /**
-     * Khởi tạo BrandServiceImpl với repository thương hiệu và service ghi log hệ thống.
+     * Khởi tạo BrandServiceImpl với repository thương hiệu và publisher phát sự kiện.
      *
-     * @param brandRepository  repository quản lý thương hiệu
-     * @param systemLogService service ghi nhật ký hệ thống
+     * @param brandRepository repository quản lý thương hiệu
+     * @param eventPublisher  publisher phát sự kiện đồng bộ chỉ mục và nhật ký hệ thống
      */
-    public BrandServiceImpl(BrandRepository brandRepository, SystemLogService systemLogService) {
+    @Autowired
+    public BrandServiceImpl(BrandRepository brandRepository,
+                            @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.brandRepository = brandRepository;
-        this.systemLogService = systemLogService;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * Constructor tương thích cho unit test không truyền eventPublisher.
+     *
+     * @param brandRepository repository quản lý thương hiệu
+     */
+    public BrandServiceImpl(BrandRepository brandRepository) {
+        this(brandRepository, null);
     }
 
     /** {@inheritDoc} */
@@ -98,8 +114,8 @@ public class BrandServiceImpl implements BrandService {
         log.info("[BrandService] Tạo thương hiệu: {} (ID={})", brand.getBrandName(), brand.getId());
         publishSearchInvalidation(brand.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.log(actorId, "BRAND_CREATED", "BRAND", brand.getId(),
-                "Tạo thương hiệu: " + brand.getBrandName());
+        publishAuditEvent(SystemAuditEvent.of(actorId, "BRAND_CREATED", "BRAND", brand.getId(),
+                "Tạo thương hiệu: " + brand.getBrandName()));
         return BrandResponse.fromEntity(brand);
     }
 
@@ -116,10 +132,10 @@ public class BrandServiceImpl implements BrandService {
         brand = brandRepository.save(brand);
         publishSearchInvalidation(brand.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.logWithChange(actorId, "BRAND_UPDATED", "BRAND", brand.getId(),
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "BRAND_UPDATED", "BRAND", brand.getId(),
                 "Cập nhật thương hiệu: " + brand.getBrandName(),
                 AuditValueUtils.toJson(Map.of("brandName", oldName)),
-                AuditValueUtils.toJson(Map.of("brandName", brand.getBrandName())));
+                AuditValueUtils.toJson(Map.of("brandName", brand.getBrandName()))));
         return BrandResponse.fromEntity(brand);
     }
 
@@ -135,10 +151,10 @@ public class BrandServiceImpl implements BrandService {
         brand = brandRepository.save(brand);
         publishSearchInvalidation(brandId, SearchIndexInvalidationEvent.Operation.DELETE);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.logWithChange(actorId, "BRAND_LOCKED", "BRAND", brandId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "BRAND_LOCKED", "BRAND", brandId,
                 "Khóa thương hiệu: " + brand.getBrandName(),
                 AuditValueUtils.toJson(Map.of("status", "ACTIVE")),
-                AuditValueUtils.toJson(Map.of("status", "LOCKED")));
+                AuditValueUtils.toJson(Map.of("status", "LOCKED"))));
         return BrandResponse.fromEntity(brand);
     }
 
@@ -151,10 +167,10 @@ public class BrandServiceImpl implements BrandService {
         brand = brandRepository.save(brand);
         publishSearchInvalidation(brandId, SearchIndexInvalidationEvent.Operation.UPSERT);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.logWithChange(actorId, "BRAND_UNLOCKED", "BRAND", brandId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "BRAND_UNLOCKED", "BRAND", brandId,
                 "Mở khóa thương hiệu: " + brand.getBrandName(),
                 AuditValueUtils.toJson(Map.of("status", "LOCKED")),
-                AuditValueUtils.toJson(Map.of("status", "ACTIVE")));
+                AuditValueUtils.toJson(Map.of("status", "ACTIVE"))));
         return BrandResponse.fromEntity(brand);
     }
 
@@ -172,8 +188,8 @@ public class BrandServiceImpl implements BrandService {
         brandRepository.save(brand);
         publishSearchInvalidation(brandId, SearchIndexInvalidationEvent.Operation.DELETE);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.log(actorId, "BRAND_DELETED", "BRAND", brandId,
-                "Xóa mềm thương hiệu: " + originalName);
+        publishAuditEvent(SystemAuditEvent.of(actorId, "BRAND_DELETED", "BRAND", brandId,
+                "Xóa mềm thương hiệu: " + originalName));
         log.info("[BrandService] Xóa mềm thương hiệu ID={}", brandId);
     }
 

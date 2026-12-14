@@ -3,8 +3,8 @@ package com.hmp.sales.feature.user.service;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.feature.otp.service.PhoneOtpService;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.dto.UpdateProfileRequest;
+import org.springframework.context.ApplicationEventPublisher;
 import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.entity.AuthProvider;
 import com.hmp.sales.feature.user.entity.User;
@@ -40,7 +40,7 @@ class UserProfileServiceImplTest {
     private PhoneOtpService phoneOtpService;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private UserProfileServiceImpl userProfileService;

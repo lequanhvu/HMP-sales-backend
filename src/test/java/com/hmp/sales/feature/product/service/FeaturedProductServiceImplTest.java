@@ -14,7 +14,7 @@ import com.hmp.sales.feature.product.entity.ProductStatus;
 import com.hmp.sales.feature.product.repository.FeaturedProductRepository;
 import com.hmp.sales.feature.product.repository.ProductRepository;
 import com.hmp.sales.feature.product.service.impl.FeaturedProductServiceImpl;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.security.PermissionEvaluationService;
@@ -22,9 +22,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -59,7 +61,7 @@ class FeaturedProductServiceImplTest {
     private PermissionEvaluationService permissionEvaluationService;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private FeaturedProductServiceImpl featuredProductService;
@@ -183,7 +185,12 @@ class FeaturedProductServiceImplTest {
         assertThat(resp.productId()).isEqualTo(100L);
         assertThat(resp.displayOrder()).isEqualTo(2);
 
-        verify(systemLogService).log(eq(1L), eq("FEATURED_PRODUCT_ADDED"), eq("FEATURED_PRODUCT"), eq(2L), any());
+        ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().actorId()).isEqualTo(1L);
+        assertThat(captor.getValue().action()).isEqualTo("FEATURED_PRODUCT_ADDED");
+        assertThat(captor.getValue().entityType()).isEqualTo("FEATURED_PRODUCT");
+        assertThat(captor.getValue().entityId()).isEqualTo(2L);
     }
 
     @Test
@@ -233,7 +240,12 @@ class FeaturedProductServiceImplTest {
         assertThat(resp.displayOrder()).isEqualTo(5);
         assertThat(resp.status()).isEqualTo(FeaturedProductStatus.INACTIVE);
 
-        verify(systemLogService).log(eq(1L), eq("FEATURED_PRODUCT_UPDATED"), eq("FEATURED_PRODUCT"), eq(1L), any());
+        ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().actorId()).isEqualTo(1L);
+        assertThat(captor.getValue().action()).isEqualTo("FEATURED_PRODUCT_UPDATED");
+        assertThat(captor.getValue().entityType()).isEqualTo("FEATURED_PRODUCT");
+        assertThat(captor.getValue().entityId()).isEqualTo(1L);
     }
 
     @Test
@@ -256,7 +268,12 @@ class FeaturedProductServiceImplTest {
 
         assertThat(featuredProduct.getIsDeleted()).isTrue();
         verify(featuredProductRepository).save(featuredProduct);
-        verify(systemLogService).log(eq(1L), eq("FEATURED_PRODUCT_DELETED"), eq("FEATURED_PRODUCT"), eq(1L), any());
+        ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().actorId()).isEqualTo(1L);
+        assertThat(captor.getValue().action()).isEqualTo("FEATURED_PRODUCT_DELETED");
+        assertThat(captor.getValue().entityType()).isEqualTo("FEATURED_PRODUCT");
+        assertThat(captor.getValue().entityId()).isEqualTo(1L);
     }
 
     @Test

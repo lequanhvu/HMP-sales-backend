@@ -6,8 +6,8 @@ import com.hmp.sales.feature.auth.entity.RefreshToken;
 import com.hmp.sales.feature.auth.repository.RefreshTokenRepository;
 import com.hmp.sales.feature.auth.service.impl.RefreshTokenServiceImpl;
 import com.hmp.sales.feature.auth.util.HashUtils;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.entity.Role;
+import org.springframework.context.ApplicationEventPublisher;
 import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.User;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +40,7 @@ class RefreshTokenServiceImplTest {
     private JwtTokenService jwtTokenService;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     private RefreshTokenServiceImpl refreshTokenService;
     private AppProperties appProperties;
@@ -55,7 +55,7 @@ class RefreshTokenServiceImplTest {
                 30L
         );
         appProperties = new AppProperties(jwtProps, null, null, null, null, null);
-        refreshTokenService = new RefreshTokenServiceImpl(refreshTokenRepository, appProperties, jwtTokenService, systemLogService);
+        refreshTokenService = new RefreshTokenServiceImpl(refreshTokenRepository, appProperties, jwtTokenService, eventPublisher);
 
         Role role = new Role();
         role.setRoleCode(RoleCode.CUSTOMER);

@@ -7,7 +7,6 @@ import com.hmp.sales.feature.auth.entity.RefreshToken;
 import com.hmp.sales.feature.auth.service.impl.AuthServiceImpl;
 import com.hmp.sales.feature.auth.service.GoogleAuthService.GoogleUserPayload;
 import com.hmp.sales.feature.auth.service.RefreshTokenService.RefreshTokenPair;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.entity.AuthProvider;
 import com.hmp.sales.feature.user.entity.Role;
 import com.hmp.sales.feature.user.entity.RoleCode;
@@ -18,6 +17,7 @@ import com.hmp.sales.feature.user.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,7 +47,7 @@ class AuthServiceImplTest {
     @Mock private UserRepository userRepository;
     @Mock private RoleRepository roleRepository;
     @Mock private HttpServletResponse httpResponse;
-    @Mock private SystemLogService systemLogService;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     private AuthServiceImpl authService;
     private AppProperties appProperties;
@@ -61,7 +61,7 @@ class AuthServiceImplTest {
         appProperties = new AppProperties(jwtProps, null, null, null, null, null);
         authService = new AuthServiceImpl(
                 googleAuthService, jwtTokenService, refreshTokenService,
-                userRepository, roleRepository, appProperties, systemLogService);
+                userRepository, roleRepository, appProperties, eventPublisher);
 
         customerRole = new Role();
         customerRole.setRoleCode(RoleCode.CUSTOMER);

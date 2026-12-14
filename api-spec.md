@@ -4067,6 +4067,11 @@ toDate
 name
 phone
 email
+actorId
+entityType
+actionGroup
+status
+keyword
 ```
 
 System logs are audit records and are not exposed through destructive delete APIs.
@@ -4094,8 +4099,17 @@ System logs are audit records and are not exposed through destructive delete API
       {
         "logId": 9001,
         "userId": 2001,
+        "actorName": "Trần Văn B",
+        "actorEmail": "manager@hmp.vn",
+        "actorRole": "ROLE_MANAGER",
         "activity": "PRODUCT_UPDATE",
+        "entityType": "PRODUCT",
+        "entityId": 100,
+        "entityCode": "#SP100",
         "description": "Updated product 100",
+        "deviceInfo": "Chrome 131 trên Windows 10",
+        "ipAddress": "127.0.0.1",
+        "status": "SUCCESS",
         "createdAt": "2026-10-01T09:40:00Z"
       }
     ],
@@ -4142,12 +4156,23 @@ GET /api/v1/admin/system-logs/{logId}
   "data": {
     "logId": 9001,
     "userId": 2001,
+    "actorName": "Trần Văn B",
+    "actorEmail": "manager@hmp.vn",
+    "actorRole": "ROLE_MANAGER",
     "activity": "PRODUCT_UPDATE",
     "entityType": "PRODUCT",
     "entityId": 100,
+    "entityCode": "#SP100",
     "description": "Updated product 100",
     "oldValue": "...",
     "newValue": "...",
+    "ipAddress": "127.0.0.1",
+    "deviceInfo": "Chrome 131 trên Windows 10",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0",
+    "httpMethod": "PUT",
+    "endpoint": "/api/v1/manager/products/100",
+    "status": "SUCCESS",
+    "errorMessage": null,
     "createdAt": "2026-10-01T09:40:00"
   },
   "message": "Thành công",

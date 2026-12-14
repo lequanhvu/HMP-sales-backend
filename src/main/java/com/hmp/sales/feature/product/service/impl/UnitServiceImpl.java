@@ -11,8 +11,10 @@ import com.hmp.sales.feature.product.entity.Unit;
 import com.hmp.sales.feature.product.entity.UnitStatus;
 import com.hmp.sales.feature.product.repository.UnitRepository;
 import com.hmp.sales.feature.product.service.UnitService;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -31,17 +33,25 @@ import java.util.stream.Collectors;
 public class UnitServiceImpl implements UnitService {
 
     private final UnitRepository unitRepository;
-    private final SystemLogService systemLogService;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
-     * Khởi tạo UnitServiceImpl với repository đơn vị tính và service ghi log hệ thống.
+     * Khởi tạo UnitServiceImpl với repository đơn vị tính và publisher phát sự kiện kiểm toán.
      *
-     * @param unitRepository   repository quản lý đơn vị tính
-     * @param systemLogService service ghi nhật ký hệ thống
+     * @param unitRepository repository quản lý đơn vị tính
+     * @param eventPublisher publisher phát sự kiện kiểm toán hệ thống
      */
-    public UnitServiceImpl(UnitRepository unitRepository, SystemLogService systemLogService) {
+    @Autowired
+    public UnitServiceImpl(UnitRepository unitRepository,
+                           @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.unitRepository = unitRepository;
-        this.systemLogService = systemLogService;
+        this.eventPublisher = eventPublisher;
+    }
+
+    private void publishAuditEvent(SystemAuditEvent event) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(event);
+        }
     }
 
     /** {@inheritDoc} */
@@ -76,8 +86,8 @@ public class UnitServiceImpl implements UnitService {
         unit = unitRepository.save(unit);
         log.info("[UnitService] Tạo đơn vị tính: {} (ID={})", unit.getUnitName(), unit.getId());
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.log(actorId, "UNIT_CREATED", "UNIT", unit.getId(),
-                "Tạo đơn vị tính: " + unit.getUnitName());
+        publishAuditEvent(SystemAuditEvent.of(actorId, "UNIT_CREATED", "UNIT", unit.getId(),
+                "Tạo đơn vị tính: " + unit.getUnitName()));
         return UnitResponse.fromEntity(unit);
     }
 
@@ -93,10 +103,10 @@ public class UnitServiceImpl implements UnitService {
         unit.setUnitName(request.unitName());
         Unit saved = unitRepository.save(unit);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.logWithChange(actorId, "UNIT_UPDATED", "UNIT", unitId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "UNIT_UPDATED", "UNIT", unitId,
                 "Cập nhật đơn vị tính: " + saved.getUnitName(),
                 AuditValueUtils.toJson(Map.of("unitName", oldName)),
-                AuditValueUtils.toJson(Map.of("unitName", saved.getUnitName())));
+                AuditValueUtils.toJson(Map.of("unitName", saved.getUnitName()))));
         return UnitResponse.fromEntity(saved);
     }
 
@@ -111,10 +121,10 @@ public class UnitServiceImpl implements UnitService {
         unit.setStatus(UnitStatus.LOCKED);
         Unit saved = unitRepository.save(unit);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.logWithChange(actorId, "UNIT_LOCKED", "UNIT", unitId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "UNIT_LOCKED", "UNIT", unitId,
                 "Khóa đơn vị tính: " + saved.getUnitName(),
                 AuditValueUtils.toJson(Map.of("status", "ACTIVE")),
-                AuditValueUtils.toJson(Map.of("status", "LOCKED")));
+                AuditValueUtils.toJson(Map.of("status", "LOCKED"))));
         return UnitResponse.fromEntity(saved);
     }
 
@@ -126,10 +136,10 @@ public class UnitServiceImpl implements UnitService {
         unit.setStatus(UnitStatus.ACTIVE);
         Unit saved = unitRepository.save(unit);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.logWithChange(actorId, "UNIT_UNLOCKED", "UNIT", unitId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "UNIT_UNLOCKED", "UNIT", unitId,
                 "Mở khóa đơn vị tính: " + saved.getUnitName(),
                 AuditValueUtils.toJson(Map.of("status", "LOCKED")),
-                AuditValueUtils.toJson(Map.of("status", "ACTIVE")));
+                AuditValueUtils.toJson(Map.of("status", "ACTIVE"))));
         return UnitResponse.fromEntity(saved);
     }
 
@@ -146,8 +156,8 @@ public class UnitServiceImpl implements UnitService {
         unit.setIsDeleted(true);
         unitRepository.save(unit);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.log(actorId, "UNIT_DELETED", "UNIT", unitId,
-                "Xóa mềm đơn vị tính: " + originalName);
+        publishAuditEvent(SystemAuditEvent.of(actorId, "UNIT_DELETED", "UNIT", unitId,
+                "Xóa mềm đơn vị tính: " + originalName));
         log.info("[UnitService] Xóa mềm đơn vị tính ID={}", unitId);
     }
 

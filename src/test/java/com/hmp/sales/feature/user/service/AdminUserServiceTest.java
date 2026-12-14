@@ -7,7 +7,7 @@ import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.entity.Order;
 import com.hmp.sales.feature.order.entity.OrderStatus;
 import com.hmp.sales.feature.order.repository.OrderRepository;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.service.impl.UserServiceImpl;
 import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.dto.CreateManagerRequest;
@@ -28,8 +28,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -56,7 +58,7 @@ class AdminUserServiceTest {
     private RoleRepository roleRepository;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private StringRedisTemplate stringRedisTemplate;
@@ -79,10 +81,10 @@ class AdminUserServiceTest {
         adminUserService = new UserServiceImpl(
                 userRepository,
                 roleRepository,
-                systemLogService,
                 stringRedisTemplate,
                 customerAddressRepository,
-                orderRepository);
+                orderRepository,
+                eventPublisher);
         customerRole = Role.builder()
                 .id(3)
                 .roleCode(RoleCode.CUSTOMER)
@@ -131,7 +133,12 @@ class AdminUserServiceTest {
             assertThat(response.userId()).isEqualTo(10L);
             assertThat(response.status()).isEqualTo(UserStatus.LOCKED);
             assertThat(activeUser.getStatus()).isEqualTo(UserStatus.LOCKED);
-            verify(systemLogService).log(eq(999L), eq("USER_LOCKED"), eq("USER"), eq(10L), any());
+            ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+            verify(eventPublisher).publishEvent(captor.capture());
+            assertThat(captor.getValue().actorId()).isEqualTo(999L);
+            assertThat(captor.getValue().action()).isEqualTo("USER_LOCKED");
+            assertThat(captor.getValue().entityType()).isEqualTo("USER");
+            assertThat(captor.getValue().entityId()).isEqualTo(10L);
         }
 
         @Test
@@ -179,7 +186,12 @@ class AdminUserServiceTest {
             assertThat(response.userId()).isEqualTo(20L);
             assertThat(response.status()).isEqualTo(UserStatus.ACTIVE);
             assertThat(lockedUser.getStatus()).isEqualTo(UserStatus.ACTIVE);
-            verify(systemLogService).log(eq(999L), eq("USER_UNLOCKED"), eq("USER"), eq(20L), any());
+            ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+            verify(eventPublisher).publishEvent(captor.capture());
+            assertThat(captor.getValue().actorId()).isEqualTo(999L);
+            assertThat(captor.getValue().action()).isEqualTo("USER_UNLOCKED");
+            assertThat(captor.getValue().entityType()).isEqualTo("USER");
+            assertThat(captor.getValue().entityId()).isEqualTo(20L);
         }
 
         @Test
@@ -208,7 +220,12 @@ class AdminUserServiceTest {
             assertThat(activeUser.getStatus()).isEqualTo(UserStatus.LOCKED);
             assertThat(activeUser.getEmail()).startsWith("vana@example.com_");
             verify(userRepository, times(2)).save(activeUser);
-            verify(systemLogService).log(eq(999L), eq("USER_SOFT_DELETED"), eq("USER"), eq(10L), any());
+            ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+            verify(eventPublisher).publishEvent(captor.capture());
+            assertThat(captor.getValue().actorId()).isEqualTo(999L);
+            assertThat(captor.getValue().action()).isEqualTo("USER_SOFT_DELETED");
+            assertThat(captor.getValue().entityType()).isEqualTo("USER");
+            assertThat(captor.getValue().entityId()).isEqualTo(10L);
         }
 
         @Test
@@ -263,7 +280,12 @@ class AdminUserServiceTest {
             assertThat(response.fullName()).isEqualTo("Quản lý kho");
             assertThat(response.status()).isEqualTo(UserStatus.ACTIVE);
             assertThat(response.role()).isEqualTo("MANAGER");
-            verify(systemLogService).log(eq(999L), eq("MANAGER_CREATED"), eq("USER"), eq(100L), any());
+            ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+            verify(eventPublisher).publishEvent(captor.capture());
+            assertThat(captor.getValue().actorId()).isEqualTo(999L);
+            assertThat(captor.getValue().action()).isEqualTo("MANAGER_CREATED");
+            assertThat(captor.getValue().entityType()).isEqualTo("USER");
+            assertThat(captor.getValue().entityId()).isEqualTo(100L);
         }
 
         @Test

@@ -2,12 +2,17 @@ package com.hmp.sales.feature.systemlog.service;
 
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.util.RequestAuditContext;
 import com.hmp.sales.feature.systemlog.dto.SystemLogDetailResponse;
 import com.hmp.sales.feature.systemlog.dto.SystemLogSearchRequest;
 import com.hmp.sales.feature.systemlog.dto.SystemLogSummaryResponse;
 import com.hmp.sales.feature.systemlog.entity.SystemLog;
+import com.hmp.sales.feature.systemlog.event.SecurityAuditEvent;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.systemlog.repository.SystemLogRepository;
 import com.hmp.sales.feature.systemlog.service.impl.SystemLogServiceImpl;
+import com.hmp.sales.feature.user.entity.Role;
+import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,9 +26,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.TransactionStatus;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,7 +35,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SystemLogServiceImpl Unit Tests")
@@ -45,28 +48,24 @@ class SystemLogServiceImplTest {
     @Mock
     private UserRepository userRepository;
 
-    @Mock
-    private PlatformTransactionManager transactionManager;
-
-    @Mock
-    private TransactionStatus transactionStatus;
-
     private SystemLogServiceImpl systemLogService;
 
     @BeforeEach
     void setUp() {
-        lenient().when(transactionManager.getTransaction(any(TransactionDefinition.class)))
-                .thenReturn(transactionStatus);
-        systemLogService = new SystemLogServiceImpl(systemLogRepository, userRepository, transactionManager);
+        systemLogService = new SystemLogServiceImpl(systemLogRepository, userRepository);
     }
 
     @Test
-    @DisplayName("log - Lưu bản ghi đơn giản thành công")
-    void log_success() {
+    @DisplayName("recordAudit - Lưu đầy đủ metadata HTTP, entityCode và status SUCCESS")
+    void recordAudit_success() {
         User user = User.builder().id(10L).fullName("Admin").build();
         when(userRepository.getReferenceById(10L)).thenReturn(user);
+        RequestAuditContext ctx = new RequestAuditContext(
+                "192.168.1.50", "Mozilla/5.0", "Chrome 131 trên Windows 10", "POST", "/api/v1/manager/products");
+        SystemAuditEvent event = new SystemAuditEvent(
+                10L, "PRODUCT_CREATED", "PRODUCT", 100L, "Tạo sản phẩm mới", null, null, ctx);
 
-        systemLogService.log(10L, "PRODUCT_CREATED", "PRODUCT", 100L, "Tạo sản phẩm mới");
+        systemLogService.recordAudit(event);
 
         ArgumentCaptor<SystemLog> captor = ArgumentCaptor.forClass(SystemLog.class);
         verify(systemLogRepository).save(captor.capture());
@@ -74,42 +73,71 @@ class SystemLogServiceImplTest {
         assertThat(saved.getAction()).isEqualTo("PRODUCT_CREATED");
         assertThat(saved.getEntityType()).isEqualTo("PRODUCT");
         assertThat(saved.getEntityId()).isEqualTo(100L);
-        assertThat(saved.getDescription()).isEqualTo("Tạo sản phẩm mới");
+        assertThat(saved.getEntityCode()).isEqualTo("#SP100");
+        assertThat(saved.getIpAddress()).isEqualTo("192.168.1.50");
+        assertThat(saved.getDeviceInfo()).isEqualTo("Chrome 131 trên Windows 10");
+        assertThat(saved.getUserAgent()).isEqualTo("Mozilla/5.0");
+        assertThat(saved.getHttpMethod()).isEqualTo("POST");
+        assertThat(saved.getEndpoint()).isEqualTo("/api/v1/manager/products");
+        assertThat(saved.getStatus()).isEqualTo("SUCCESS");
         assertThat(saved.getUser()).isEqualTo(user);
     }
 
     @Test
     @DisplayName("logWithChange - Lưu bản ghi kèm trước/sau state")
     void logWithChange_success() {
-        systemLogService.logWithChange(null, "SETTING_UPDATED", "SETTING", 1L,
+        systemLogService.logWithChange(null, "SYSTEM_SETTING_UPDATED", "SYSTEM_SETTING", 1L,
                 "Đổi cấu hình", "{\"value\":30}", "{\"value\":60}");
 
         ArgumentCaptor<SystemLog> captor = ArgumentCaptor.forClass(SystemLog.class);
         verify(systemLogRepository).save(captor.capture());
         SystemLog saved = captor.getValue();
         assertThat(saved.getUser()).isNull();
+        assertThat(saved.getEntityCode()).isEqualTo("#CFG1");
         assertThat(saved.getOldValue()).isEqualTo("{\"value\":30}");
         assertThat(saved.getNewValue()).isEqualTo("{\"value\":60}");
     }
 
     @Test
-    @DisplayName("logSecurityEvent - Ghi qua transaction riêng, lỗi DB không văng ra ngoài")
-    void logSecurityEvent_dbFails_catchesAndDoesNotThrow() {
-        doThrow(new RuntimeException("DB down"))
-                .when(systemLogRepository).save(any(SystemLog.class));
+    @DisplayName("recordSecurity - Lưu bản ghi bảo mật với status FAILED và errorMessage")
+    void recordSecurity_savesFailedStatus() {
+        RequestAuditContext ctx = new RequestAuditContext(
+                "10.10.0.1", "PostmanRuntime/7.43.0", "Postman API Client", "POST", "/api/v1/auth/google");
+        SecurityAuditEvent event = new SecurityAuditEvent(
+                1L, "LOGIN_BLOCKED_LOCKED_ACCOUNT", "USER", 1L, "Chặn đăng nhập tài khoản khóa", ctx);
 
-        // Không ném ngoại lệ
-        systemLogService.logSecurityEvent(1L, "LOGIN_FAILED", "USER", 1L, "Lỗi đăng nhập");
-        verify(systemLogRepository).save(any(SystemLog.class));
+        systemLogService.recordSecurity(event);
+
+        ArgumentCaptor<SystemLog> captor = ArgumentCaptor.forClass(SystemLog.class);
+        verify(systemLogRepository).save(captor.capture());
+        SystemLog saved = captor.getValue();
+        assertThat(saved.getStatus()).isEqualTo("FAILED");
+        assertThat(saved.getErrorMessage()).isEqualTo("Chặn đăng nhập tài khoản khóa");
+        assertThat(saved.getIpAddress()).isEqualTo("10.10.0.1");
+        assertThat(saved.getDeviceInfo()).isEqualTo("Postman API Client");
     }
 
     @Test
-    @DisplayName("search - Trả về phân trang tóm tắt")
-    void search_returnsSummaryPage() {
+    @DisplayName("search - Truy xuất actorName, actorEmail, actorRole từ User và lọc bỏ hậu tố UUID xóa mềm")
+    void search_mapsActorFromUser() {
+        Role role = Role.builder().roleCode(RoleCode.ADMIN).build();
+        User actor = User.builder()
+                .id(1L)
+                .fullName("Nguyễn Văn A")
+                .email("admin@hmp.vn_550e8400-e29b-41d4-a716-446655440000")
+                .role(role)
+                .build();
         SystemLog entry = SystemLog.builder()
                 .id(9001L)
+                .user(actor)
                 .action("PRODUCT_UPDATED")
+                .entityType("PRODUCT")
+                .entityId(100L)
+                .entityCode("#SP100")
                 .description("Cập nhật sản phẩm")
+                .deviceInfo("Chrome 131 trên Windows 10")
+                .ipAddress("127.0.0.1")
+                .status("SUCCESS")
                 .createdAt(Instant.now())
                 .build();
         Page<SystemLog> page = new PageImpl<>(List.of(entry));
@@ -120,8 +148,15 @@ class SystemLogServiceImplTest {
         Page<SystemLogSummaryResponse> res = systemLogService.search(req, 0, 10);
 
         assertThat(res.getContent()).hasSize(1);
-        assertThat(res.getContent().get(0).logId()).isEqualTo(9001L);
-        assertThat(res.getContent().get(0).activity()).isEqualTo("PRODUCT_UPDATED");
+        SystemLogSummaryResponse item = res.getContent().get(0);
+        assertThat(item.logId()).isEqualTo(9001L);
+        assertThat(item.userId()).isEqualTo(1L);
+        assertThat(item.actorName()).isEqualTo("Nguyễn Văn A");
+        assertThat(item.actorEmail()).isEqualTo("admin@hmp.vn");
+        assertThat(item.actorRole()).isEqualTo("ROLE_ADMIN");
+        assertThat(item.entityCode()).isEqualTo("#SP100");
+        assertThat(item.deviceInfo()).isEqualTo("Chrome 131 trên Windows 10");
+        assertThat(item.status()).isEqualTo("SUCCESS");
     }
 
     @Test
@@ -134,24 +169,40 @@ class SystemLogServiceImplTest {
     }
 
     @Test
-    @DisplayName("getById - Lấy chi tiết thành công")
+    @DisplayName("getById - Trả về chi tiết đầy đủ bao gồm thông tin user, thiết bị và endpoint")
     void getById_found_returnsDetail() {
+        Role role = Role.builder().roleCode(RoleCode.MANAGER).build();
+        User actor = User.builder().id(20L).fullName("Trần Văn B").email("manager@hmp.vn").role(role).build();
         SystemLog entry = SystemLog.builder()
                 .id(9001L)
+                .user(actor)
                 .action("PRODUCT_UPDATED")
                 .entityType("PRODUCT")
                 .entityId(100L)
+                .entityCode("#SP100")
                 .description("Cập nhật")
                 .oldValue("{\"name\":\"A\"}")
                 .newValue("{\"name\":\"B\"}")
+                .ipAddress("127.0.0.1")
+                .deviceInfo("Chrome 131 trên Windows 10")
+                .userAgent("Mozilla/5.0")
+                .httpMethod("PATCH")
+                .endpoint("/api/v1/manager/products/100")
+                .status("SUCCESS")
                 .createdAt(Instant.now())
                 .build();
         when(systemLogRepository.findByIdAndIsDeletedFalse(9001L)).thenReturn(Optional.of(entry));
 
         SystemLogDetailResponse res = systemLogService.getById(9001L);
         assertThat(res.logId()).isEqualTo(9001L);
-        assertThat(res.oldValue()).isEqualTo("{\"name\":\"A\"}");
-        assertThat(res.newValue()).isEqualTo("{\"name\":\"B\"}");
+        assertThat(res.actorName()).isEqualTo("Trần Văn B");
+        assertThat(res.actorEmail()).isEqualTo("manager@hmp.vn");
+        assertThat(res.actorRole()).isEqualTo("ROLE_MANAGER");
+        assertThat(res.entityCode()).isEqualTo("#SP100");
+        assertThat(res.deviceInfo()).isEqualTo("Chrome 131 trên Windows 10");
+        assertThat(res.httpMethod()).isEqualTo("PATCH");
+        assertThat(res.endpoint()).isEqualTo("/api/v1/manager/products/100");
+        assertThat(res.ipAddress()).isEqualTo("127.0.0.1");
     }
 
     @Test
@@ -163,4 +214,3 @@ class SystemLogServiceImplTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 }
-

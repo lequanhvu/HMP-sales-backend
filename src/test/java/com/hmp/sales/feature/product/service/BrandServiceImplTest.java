@@ -8,7 +8,7 @@ import com.hmp.sales.feature.product.entity.Brand;
 import com.hmp.sales.feature.product.entity.BrandStatus;
 import com.hmp.sales.feature.product.repository.BrandRepository;
 import com.hmp.sales.feature.product.service.impl.BrandServiceImpl;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,7 @@ class BrandServiceImplTest {
     private BrandRepository brandRepository;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private BrandServiceImpl brandService;

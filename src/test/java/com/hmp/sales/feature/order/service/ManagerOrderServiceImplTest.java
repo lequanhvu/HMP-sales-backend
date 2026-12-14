@@ -25,7 +25,6 @@ import com.hmp.sales.feature.product.entity.ProductPrice;
 import com.hmp.sales.feature.product.entity.ProductVariant;
 import com.hmp.sales.feature.product.entity.Unit;
 import com.hmp.sales.feature.product.repository.ProductPriceRepository;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,9 +75,6 @@ class ManagerOrderServiceImplTest {
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
-
-    @Mock
-    private SystemLogService systemLogService;
 
     @InjectMocks
     private ManagerOrderServiceImpl managerOrderService;

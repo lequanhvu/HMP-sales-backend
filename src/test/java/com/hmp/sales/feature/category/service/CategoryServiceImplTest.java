@@ -16,8 +16,8 @@ import com.hmp.sales.feature.category.service.impl.CategoryServiceImpl;
 import com.hmp.sales.feature.product.entity.Product;
 import com.hmp.sales.feature.product.entity.ProductStatus;
 import com.hmp.sales.feature.product.repository.ProductRepository;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.entity.User;
+import org.springframework.context.ApplicationEventPublisher;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.security.PermissionEvaluationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,7 +60,7 @@ class CategoryServiceImplTest {
     private PermissionEvaluationService permissionEvaluationService;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private CategoryServiceImpl categoryService;

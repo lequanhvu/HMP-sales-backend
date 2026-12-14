@@ -1,5 +1,5 @@
 # System Audit Log — Implementation Context
-> Written: 2026-10-25 | Last Updated: 2026-11-08 | Author: @antigravity
+> Written: 2026-10-25 | Last Updated: 2026-12-14 | Author: @antigravity
 
 ## Business Context
 Provides business and security audit trail recording for sensitive administrative actions (role permission updates, user locking/unlocking, manager provisioning, system settings modifications, catalog modifications, staff order processing, and security events) to satisfy accountability and traceability requirements.
@@ -42,6 +42,8 @@ Dưới đây là toàn bộ danh mục mã hành động (`action`), loại th�
 | | `ORDER_STATUS_UPDATED` | `ORDER` | `ManagerOrderServiceImpl.updateOrderStatus` | Quản lý cập nhật tiến trình đơn hàng (`oldValue`/`newValue` trạng thái) |
 | | `ORDER_CANCELLED_BY_STAFF` | `ORDER` | `ManagerOrderServiceImpl.cancelOrder` | Quản lý/Admin chủ động hủy đơn hàng |
 | | `ORDER_CANCEL_UNDONE_BY_STAFF` | `ORDER` | `ManagerOrderServiceImpl.undoCancelOrder` | Quản lý/Admin hoàn tác hủy đơn hàng, khôi phục về trạng thái trước đó |
+| **Sản phẩm nổi bật** (`featured`) | `FEATURED_PRODUCT_ADDED`, `FEATURED_PRODUCT_UPDATED`, `FEATURED_PRODUCT_DELETED` | `FEATURED_PRODUCT` | `FeaturedProductServiceImpl` | Quản lý danh sách sản phẩm nổi bật |
+| **Công nợ khách hàng** (`debt`) | `DEBT_CREATED`, `DEBT_PAYMENT_RECORDED` | `DEBT` | `DebtServiceImpl` | Khởi tạo công nợ và ghi nhận thanh toán công nợ khách hàng |
 | **Xác thực & Bảo mật** (`auth`) | `CUSTOMER_REGISTERED` | `USER` | `AuthServiceImpl.loginWithGoogle` | Tài khoản khách hàng mới được tự động khởi tạo qua Google OAuth (email được che dạng `c***@example.com`) |
 | | `LOGIN_BLOCKED_LOCKED_ACCOUNT` | `USER` | `AuthServiceImpl.loginWithGoogle` | Chặn đăng nhập đối với tài khoản đang bị khóa (*ghi qua `logSecurityEvent`*) |
 | | `REFRESH_TOKEN_REUSE_DETECTED` | `REFRESH_TOKEN_FAMILY` | `RefreshTokenServiceImpl.rotateRefreshToken` | Phát hiện tấn công tái sử dụng token (Replay Attack), thu hồi toàn bộ token family (*ghi qua `logSecurityEvent`*) |
@@ -53,9 +55,12 @@ Dưới đây là toàn bộ danh mục mã hành động (`action`), loại th�
 
 ## Technical Decisions
 - **Interface + PostgreSQL Implementation (Phase 5)**: `SystemLog` entity (bảng `system_logs`) được lưu trực tiếp vào PostgreSQL dưới dạng audit trail chỉ-ghi-thêm (append-only), không cung cấp API sửa/xóa.
-- **Transactional Consistency (Decision Confirmed)**:
-  - `log` và `logWithChange` tham gia cùng transaction nghiệp vụ với caller (`REQUIRED`), cam kết tính toàn vẹn 100% (thao tác và nhật ký cùng commit hoặc cùng rollback).
-  - `logSecurityEvent` mở transaction độc lập (`REQUIRES_NEW`) và tự bắt lỗi để ghi nhận các sự cố an ninh ngoại luồng mà không làm gián đoạn luồng nghiệp vụ.
+- **Event-Driven Decoupling & Fault-Isolated Transactions (2026-12-14)**:
+  - Toàn bộ 14 service nghiệp vụ phát `SystemAuditEvent` hoặc `SecurityAuditEvent` qua `ApplicationEventPublisher` (không phụ thuộc trực tiếp `SystemLogService`).
+  - `SystemLogEventListener` xử lý `SystemAuditEvent` tại `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)` và `SecurityAuditEvent` tại `@EventListener`.
+  - `SystemLogServiceImpl` sử dụng `@Transactional(propagation = Propagation.REQUIRES_NEW)` để ghi log trong giao dịch độc lập sau khi nghiệp vụ chính commit; mọi lỗi ghi log đều được bắt gọn tại listener để không bao giờ làm hỏng nghiệp vụ chính.
+- **Client IP Tracking (`ip_address`)**:
+  - `RequestIpUtils` tự động trích xuất IP từ `RequestContextHolder` ngay khi khởi tạo Event (hỗ trợ `CF-Connecting-IP` và `server.forward-headers-strategy: native`), chuẩn hóa loopback IPv6 và trả về `null` an toàn với tiến trình nền.
 - **Masking & Sanitization**: `AuditValueUtils` tự động lọc bỏ các khóa nhạy cảm (`password`, `token`, `otp`, `secret`, `authorization`, `credential`), che số điện thoại và email trước khi đóng gói JSON `oldValue`/`newValue`.
 - **Query & Specifications**: `SystemLogSpecification` hỗ trợ lọc động theo role actor, activity, khoảng ngày, tìm kiếm tên không dấu (`VietnameseStringUtils`), SĐT, email với phân trang `PageResponse`.
 
@@ -64,8 +69,9 @@ Dưới đây là toàn bộ danh mục mã hành động (`action`), loại th�
 - `GET /api/v1/admin/system-logs/{logId}`: Xem chi tiết một bản ghi audit log kèm trạng thái trước/sau thay đổi.
 
 ## Dependencies
-- Bảng PostgreSQL `system_logs`.
-- Injected vào các service: `user`, `setting`, `category`, `product`, `order`, `auth`.
+- Bảng PostgreSQL `system_logs` (Flyway `V2__add_ip_address_to_system_logs.sql`).
+- Các service nghiệp vụ phát `SystemAuditEvent` / `SecurityAuditEvent` qua `ApplicationEventPublisher`: `auth`, `category`, `debt`, `order`, `product`, `setting`, `user`.
 
 ## Refactor Log
 - **2026-11-08**: Phase 5 completed. Triển khai toàn diện `SystemLog` entity, `SystemLogRepository`, `SystemLogSpecification`, `SystemLogServiceImpl`, `AdminSystemLogController`, và gắn audit trail đầy đủ vào toàn bộ các service quản trị và bảo mật.
+- **2026-12-14**: Chuyển đổi toàn bộ phân hệ sang Spring Event (`SystemAuditEvent`, `SecurityAuditEvent`, `SystemLogEventListener`) với `@TransactionalEventListener(AFTER_COMMIT)` + `Propagation.REQUIRES_NEW` cô lập lỗi, và bổ sung thu thập `ip_address` qua `RequestIpUtils` + `forward-headers-strategy: native`.

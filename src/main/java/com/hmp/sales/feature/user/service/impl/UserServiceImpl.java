@@ -24,7 +24,7 @@ import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.feature.user.service.UserService;
 import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,7 +47,7 @@ import java.util.UUID;
  * <p>
  * Xử lý các thao tác quản trị người dùng: tìm kiếm, khóa/mở khóa,
  * xóa mềm và tạo Manager. Mọi thao tác nhạy cảm được ghi audit
- * qua {@link SystemLogService}.
+ * qua {@link SystemAuditEvent}.
  * <p>
  * Token revocation khi xóa user: access token bị xóa khỏi Redis,
  * refresh token bị mark revoked trong PostgreSQL (Phase 2 sẽ bổ sung
@@ -61,7 +61,6 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
-    private final SystemLogService systemLogService;
     private final StringRedisTemplate stringRedisTemplate;
     private final CustomerAddressRepository customerAddressRepository;
     private final OrderRepository orderRepository;
@@ -71,14 +70,12 @@ public class UserServiceImpl implements UserService {
     public UserServiceImpl(
             UserRepository userRepository,
             RoleRepository roleRepository,
-            SystemLogService systemLogService,
             StringRedisTemplate stringRedisTemplate,
             CustomerAddressRepository customerAddressRepository,
             OrderRepository orderRepository,
             @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
-        this.systemLogService = systemLogService;
         this.stringRedisTemplate = stringRedisTemplate;
         this.customerAddressRepository = customerAddressRepository;
         this.orderRepository = orderRepository;
@@ -86,28 +83,26 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * Constructor tương thích ngược dành cho các unit test cũ.
+     * Constructor tương thích cho unit test không truyền eventPublisher.
      */
     public UserServiceImpl(
             UserRepository userRepository,
             RoleRepository roleRepository,
-            SystemLogService systemLogService,
             StringRedisTemplate stringRedisTemplate,
             CustomerAddressRepository customerAddressRepository,
             OrderRepository orderRepository) {
-        this(userRepository, roleRepository, systemLogService, stringRedisTemplate,
+        this(userRepository, roleRepository, stringRedisTemplate,
                 customerAddressRepository, orderRepository, null);
     }
 
     /**
-     * Constructor tương thích ngược dành cho các unit test cũ.
+     * Constructor tương thích cho unit test tối giản.
      */
     public UserServiceImpl(
             UserRepository userRepository,
             RoleRepository roleRepository,
-            SystemLogService systemLogService,
             StringRedisTemplate stringRedisTemplate) {
-        this(userRepository, roleRepository, systemLogService, stringRedisTemplate, null, null, null);
+        this(userRepository, roleRepository, stringRedisTemplate, null, null, null);
     }
 
     // -------------------------------------------------------------------------
@@ -196,8 +191,7 @@ public class UserServiceImpl implements UserService {
         user.setStatus(UserStatus.LOCKED);
         userRepository.save(user);
 
-        systemLogService.log(actorId, "USER_LOCKED", ENTITY_TYPE_USER, userId,
-                "Admin khóa tài khoản: " + user.getEmail());
+        publishAuditEvent(actorId, "USER_LOCKED", userId, "Admin khóa tài khoản: " + user.getEmail());
         publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return new UserStatusResponse(userId, UserStatus.LOCKED);
@@ -222,8 +216,7 @@ public class UserServiceImpl implements UserService {
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
 
-        systemLogService.log(actorId, "USER_UNLOCKED", ENTITY_TYPE_USER, userId,
-                "Admin mở khóa tài khoản: " + user.getEmail());
+        publishAuditEvent(actorId, "USER_UNLOCKED", userId, "Admin mở khóa tài khoản: " + user.getEmail());
         publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return new UserStatusResponse(userId, UserStatus.ACTIVE);
@@ -276,7 +269,7 @@ public class UserServiceImpl implements UserService {
 
         log.info("[AdminUserService] Đã gắn suffix UUID [{}] và xóa mềm user id={}.", deleteId, userId);
 
-        systemLogService.log(actorId, "USER_SOFT_DELETED", ENTITY_TYPE_USER, userId,
+        publishAuditEvent(actorId, "USER_SOFT_DELETED", userId,
                 "Admin xóa mềm tài khoản: " + originalEmail + " (UUID: " + deleteId + ")");
         publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.DELETE);
     }
@@ -313,11 +306,18 @@ public class UserServiceImpl implements UserService {
 
         User saved = userRepository.save(manager);
 
-        systemLogService.log(actorId, "MANAGER_CREATED", ENTITY_TYPE_USER, saved.getId(),
+        publishAuditEvent(actorId, "MANAGER_CREATED", saved.getId(),
                 "Admin tạo tài khoản Manager: " + request.email());
         publishUserSearchInvalidation(saved.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return UserSummaryResponse.from(saved);
+    }
+
+    private void publishAuditEvent(Long actorId, String action, Long targetUserId, String description) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.of(
+                    actorId, action, ENTITY_TYPE_USER, targetUserId, description));
+        }
     }
 
     private void publishUserSearchInvalidation(Long userId, SearchIndexInvalidationEvent.Operation operation) {

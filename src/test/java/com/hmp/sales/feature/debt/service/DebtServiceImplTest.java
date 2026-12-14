@@ -18,8 +18,8 @@ import com.hmp.sales.feature.file.service.FileStorageService;
 import com.hmp.sales.feature.order.entity.Order;
 import com.hmp.sales.feature.order.entity.OrderStatus;
 import com.hmp.sales.feature.order.repository.OrderRepository;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.entity.User;
+import org.springframework.context.ApplicationEventPublisher;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,7 +58,7 @@ class DebtServiceImplTest {
     private UserRepository userRepository;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private FileStorageService fileStorageService;
@@ -78,7 +78,7 @@ class DebtServiceImplTest {
                 debtPaymentRepository,
                 orderRepository,
                 userRepository,
-                systemLogService,
+                eventPublisher,
                 fileStorageService
         );
 

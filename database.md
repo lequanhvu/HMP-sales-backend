@@ -488,9 +488,17 @@ Audit trail for administrative and important business actions.
 | Action | VARCHAR(100) | No | Machine-readable action |
 | EntityType | VARCHAR(50) | Yes | Entity affected |
 | EntityID | BIGINT | Yes | Entity ID |
+| EntityCode | VARCHAR(100) | Yes | Display code (e.g. `#DH105`, `#SP100`) |
 | Description | NVARCHAR(MAX) | Yes | Human-readable explanation |
 | OldValue | NVARCHAR(MAX) | Yes | Before state / JSON-like text |
 | NewValue | NVARCHAR(MAX) | Yes | After state / JSON-like text |
+| IpAddress | VARCHAR(45) | Yes | Client IPv4/IPv6 address (`null` for system tasks) |
+| DeviceInfo | VARCHAR(150) | Yes | Parsed browser/OS string (e.g. `Chrome 131 trên Windows 10`) |
+| UserAgent | VARCHAR(512) | Yes | Raw HTTP User-Agent header |
+| HttpMethod | VARCHAR(16) | Yes | HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) |
+| Endpoint | VARCHAR(255) | Yes | API path invoked |
+| Status | VARCHAR(20) | No | Execution status (`SUCCESS` / `FAILED`), default `SUCCESS` |
+| ErrorMessage | VARCHAR(500) | Yes | Error reason when `Status = FAILED` |
 | CreatedAt | DATETIME2 | No | |
 | IsDeleted | BOOLEAN | No | Default false; soft delete flag |
 

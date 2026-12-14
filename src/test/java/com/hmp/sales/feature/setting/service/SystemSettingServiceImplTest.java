@@ -6,21 +6,24 @@ import com.hmp.sales.config.AppProperties;
 import com.hmp.sales.feature.setting.entity.SystemSetting;
 import com.hmp.sales.feature.setting.repository.SystemSettingRepository;
 import com.hmp.sales.feature.setting.service.impl.SystemSettingServiceImpl;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -40,7 +43,7 @@ class SystemSettingServiceImplTest {
     private AppProperties.OrderProperties orderProperties;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private UserRepository userRepository;
@@ -194,15 +197,15 @@ class SystemSettingServiceImplTest {
         var res = systemSettingService.updateSetting(1L, SystemSettingService.KEY_CANCELLATION_WINDOW_MINUTES, "45");
 
         assertThat(res.value()).isEqualTo("45");
-        org.mockito.Mockito.verify(systemLogService).logWithChange(
-                org.mockito.ArgumentMatchers.eq(1L),
-                org.mockito.ArgumentMatchers.eq("SYSTEM_SETTING_UPDATED"),
-                org.mockito.ArgumentMatchers.eq("SYSTEM_SETTING"),
-                org.mockito.ArgumentMatchers.eq(10L),
-                org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.contains("30"),
-                org.mockito.ArgumentMatchers.contains("45")
-        );
+        ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        SystemAuditEvent event = captor.getValue();
+        assertThat(event.actorId()).isEqualTo(1L);
+        assertThat(event.action()).isEqualTo("SYSTEM_SETTING_UPDATED");
+        assertThat(event.entityType()).isEqualTo("SYSTEM_SETTING");
+        assertThat(event.entityId()).isEqualTo(10L);
+        assertThat(event.oldValue()).contains("30");
+        assertThat(event.newValue()).contains("45");
     }
 
     @Test

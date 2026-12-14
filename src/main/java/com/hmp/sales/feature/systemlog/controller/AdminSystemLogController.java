@@ -56,15 +56,20 @@ public class AdminSystemLogController {
     /**
      * Tìm kiếm nhật ký hệ thống có phân trang, mới nhất lên đầu.
      *
-     * @param role     mã vai trò của người thực hiện (tùy chọn)
-     * @param activity mã hành động (tùy chọn)
-     * @param fromDate ngày bắt đầu, định dạng {@code yyyy-MM-dd} (tùy chọn)
-     * @param toDate   ngày kết thúc, định dạng {@code yyyy-MM-dd} (tùy chọn)
-     * @param name     tên người thực hiện, hỗ trợ không dấu (tùy chọn)
-     * @param phone    số điện thoại người thực hiện (tùy chọn)
-     * @param email    email người thực hiện (tùy chọn)
-     * @param page     chỉ số trang (tùy chọn)
-     * @param size     số bản ghi mỗi trang (tùy chọn)
+     * @param role        mã vai trò của người thực hiện (tùy chọn)
+     * @param activity    mã hành động chính xác (tùy chọn)
+     * @param fromDate    ngày bắt đầu, định dạng {@code yyyy-MM-dd} (tùy chọn)
+     * @param toDate      ngày kết thúc, định dạng {@code yyyy-MM-dd} (tùy chọn)
+     * @param name        tên người thực hiện, hỗ trợ không dấu (tùy chọn)
+     * @param phone       số điện thoại người thực hiện (tùy chọn)
+     * @param email       email người thực hiện (tùy chọn)
+     * @param actorId     ID người thực hiện (tùy chọn)
+     * @param entityType  loại đối tượng bị tác động (tùy chọn)
+     * @param actionGroup nhóm hành động ({@code CREATE}, {@code UPDATE}, {@code DELETE}, {@code AUTH}) (tùy chọn)
+     * @param status      trạng thái kết quả ({@code SUCCESS}, {@code FAILED}) (tùy chọn)
+     * @param keyword     từ khóa tìm kiếm tổng hợp (tùy chọn)
+     * @param page        chỉ số trang (tùy chọn)
+     * @param size        số bản ghi mỗi trang (tùy chọn)
      * @return danh sách nhật ký phân trang
      */
     @GetMapping
@@ -76,11 +81,18 @@ public class AdminSystemLogController {
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String phone,
             @RequestParam(required = false) String email,
+            @RequestParam(required = false) Long actorId,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) String actionGroup,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         int pageNumber = PaginationUtils.resolvePage(page, appProperties);
         int pageSize = PaginationUtils.resolveSize(size, appProperties);
-        SystemLogSearchRequest filter = new SystemLogSearchRequest(role, activity, fromDate, toDate, name, phone, email);
+        SystemLogSearchRequest filter = new SystemLogSearchRequest(
+                role, activity, fromDate, toDate, name, phone, email,
+                actorId, entityType, actionGroup, status, keyword);
         return ResponseEntity.ok(ApiSuccessResponse.success(
                 PageResponse.from(systemLogService.search(filter, pageNumber, pageSize))));
     }
@@ -89,11 +101,10 @@ public class AdminSystemLogController {
      * Lấy chi tiết một bản ghi nhật ký.
      *
      * @param logId ID bản ghi nhật ký
-     * @return chi tiết bản ghi, kèm trạng thái trước/sau thay đổi
+     * @return chi tiết bản ghi, kèm ngữ cảnh kỹ thuật và trạng thái trước/sau thay đổi
      */
     @GetMapping("/{logId}")
     public ResponseEntity<ApiSuccessResponse<SystemLogDetailResponse>> getLog(@PathVariable Long logId) {
         return ResponseEntity.ok(ApiSuccessResponse.success(systemLogService.getById(logId)));
     }
 }
-

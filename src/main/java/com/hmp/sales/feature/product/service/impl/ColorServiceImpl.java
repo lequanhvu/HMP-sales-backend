@@ -14,9 +14,10 @@ import com.hmp.sales.feature.product.entity.Color;
 import com.hmp.sales.feature.product.entity.ColorStatus;
 import com.hmp.sales.feature.product.repository.ColorRepository;
 import com.hmp.sales.feature.product.service.ColorService;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -36,33 +37,39 @@ import java.util.stream.Collectors;
 public class ColorServiceImpl implements ColorService {
 
     private final ColorRepository colorRepository;
-    private final SystemLogService systemLogService;
+    private final ApplicationEventPublisher eventPublisher;
     private final FileStorageService fileStorageService;
 
     /**
      * Khởi tạo ColorServiceImpl với đầy đủ các dependency.
      *
      * @param colorRepository    repository quản lý màu sắc
-     * @param systemLogService   service ghi nhật ký hệ thống
+     * @param eventPublisher     publisher phát sự kiện kiểm toán hệ thống
      * @param fileStorageService service tải tệp lưu trữ đám mây (tùy chọn)
      */
     @Autowired
     public ColorServiceImpl(ColorRepository colorRepository,
-                            SystemLogService systemLogService,
+                            @Autowired(required = false) ApplicationEventPublisher eventPublisher,
                             @Autowired(required = false) FileStorageService fileStorageService) {
         this.colorRepository = colorRepository;
-        this.systemLogService = systemLogService;
+        this.eventPublisher = eventPublisher;
         this.fileStorageService = fileStorageService;
     }
 
     /**
      * Khởi tạo ColorServiceImpl đơn giản (dành cho unit test).
      *
-     * @param colorRepository  repository quản lý màu sắc
-     * @param systemLogService service ghi nhật ký hệ thống
+     * @param colorRepository repository quản lý màu sắc
+     * @param eventPublisher  publisher phát sự kiện kiểm toán hệ thống
      */
-    public ColorServiceImpl(ColorRepository colorRepository, SystemLogService systemLogService) {
-        this(colorRepository, systemLogService, null);
+    public ColorServiceImpl(ColorRepository colorRepository, ApplicationEventPublisher eventPublisher) {
+        this(colorRepository, eventPublisher, null);
+    }
+
+    private void publishAuditEvent(SystemAuditEvent event) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(event);
+        }
     }
 
     /** {@inheritDoc} */
@@ -100,8 +107,8 @@ public class ColorServiceImpl implements ColorService {
         color = colorRepository.save(color);
         log.info("[ColorService] Tạo màu sắc: {} (ID={})", color.getColorName(), color.getId());
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.log(actorId, "COLOR_CREATED", "COLOR", color.getId(),
-                "Tạo màu sắc: " + color.getColorName());
+        publishAuditEvent(SystemAuditEvent.of(actorId, "COLOR_CREATED", "COLOR", color.getId(),
+                "Tạo màu sắc: " + color.getColorName()));
         return ColorResponse.fromEntity(color);
     }
 
@@ -153,10 +160,10 @@ public class ColorServiceImpl implements ColorService {
         }
         Color saved = colorRepository.save(color);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.logWithChange(actorId, "COLOR_UPDATED", "COLOR", colorId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "COLOR_UPDATED", "COLOR", colorId,
                 "Cập nhật màu sắc: " + saved.getColorName(),
                 AuditValueUtils.toJson(Map.of("colorName", oldName)),
-                AuditValueUtils.toJson(Map.of("colorName", saved.getColorName())));
+                AuditValueUtils.toJson(Map.of("colorName", saved.getColorName()))));
         return ColorResponse.fromEntity(saved);
     }
 
@@ -204,10 +211,10 @@ public class ColorServiceImpl implements ColorService {
         color.setStatus(ColorStatus.LOCKED);
         Color saved = colorRepository.save(color);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.logWithChange(actorId, "COLOR_LOCKED", "COLOR", colorId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "COLOR_LOCKED", "COLOR", colorId,
                 "Khóa màu sắc: " + saved.getColorName(),
                 AuditValueUtils.toJson(Map.of("status", "ACTIVE")),
-                AuditValueUtils.toJson(Map.of("status", "LOCKED")));
+                AuditValueUtils.toJson(Map.of("status", "LOCKED"))));
         return ColorResponse.fromEntity(saved);
     }
 
@@ -219,10 +226,10 @@ public class ColorServiceImpl implements ColorService {
         color.setStatus(ColorStatus.ACTIVE);
         Color saved = colorRepository.save(color);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.logWithChange(actorId, "COLOR_UNLOCKED", "COLOR", colorId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "COLOR_UNLOCKED", "COLOR", colorId,
                 "Mở khóa màu sắc: " + saved.getColorName(),
                 AuditValueUtils.toJson(Map.of("status", "LOCKED")),
-                AuditValueUtils.toJson(Map.of("status", "ACTIVE")));
+                AuditValueUtils.toJson(Map.of("status", "ACTIVE"))));
         return ColorResponse.fromEntity(saved);
     }
 
@@ -239,8 +246,8 @@ public class ColorServiceImpl implements ColorService {
         color.setIsDeleted(true);
         colorRepository.save(color);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        systemLogService.log(actorId, "COLOR_DELETED", "COLOR", colorId,
-                "Xóa mềm màu sắc: " + originalName);
+        publishAuditEvent(SystemAuditEvent.of(actorId, "COLOR_DELETED", "COLOR", colorId,
+                "Xóa mềm màu sắc: " + originalName));
         log.info("[ColorService] Xóa mềm màu sắc ID={}", colorId);
     }
 

@@ -29,7 +29,7 @@ import com.hmp.sales.feature.order.service.ManagerOrderService;
 import com.hmp.sales.feature.notification.event.OrderStatusChangedEvent;
 import com.hmp.sales.feature.product.entity.ProductPrice;
 import com.hmp.sales.feature.product.repository.ProductPriceRepository;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -65,11 +65,10 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
     private final UserRepository userRepository;
     private final ProductPriceRepository productPriceRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final SystemLogService systemLogService;
     private final CustomerDebtRepository customerDebtRepository;
 
     /**
-     * Constructor tương thích ngược 7 tham số (không kèm repository công nợ).
+     * Constructor tương thích 6 tham số (không kèm repository công nợ).
      */
     public ManagerOrderServiceImpl(
             OrderRepository orderRepository,
@@ -77,10 +76,9 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
             OrderStatusHistoryRepository orderStatusHistoryRepository,
             UserRepository userRepository,
             ProductPriceRepository productPriceRepository,
-            ApplicationEventPublisher eventPublisher,
-            SystemLogService systemLogService) {
+            ApplicationEventPublisher eventPublisher) {
         this(orderRepository, orderItemRepository, orderStatusHistoryRepository,
-                userRepository, productPriceRepository, eventPublisher, systemLogService, null);
+                userRepository, productPriceRepository, eventPublisher, null);
     }
 
     /**
@@ -92,7 +90,6 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
      * @param userRepository               repository quản lý thực thể User
      * @param productPriceRepository       repository tra cứu bảng giá sản phẩm
      * @param eventPublisher               bộ điều phối phát sinh sự kiện ứng dụng
-     * @param systemLogService             service ghi nhật ký hệ thống
      * @param customerDebtRepository       repository công nợ khách hàng (tùy chọn)
      */
     @Autowired
@@ -103,7 +100,6 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
             UserRepository userRepository,
             ProductPriceRepository productPriceRepository,
             ApplicationEventPublisher eventPublisher,
-            SystemLogService systemLogService,
             @Autowired(required = false) CustomerDebtRepository customerDebtRepository) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
@@ -111,7 +107,6 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
         this.userRepository = userRepository;
         this.productPriceRepository = productPriceRepository;
         this.eventPublisher = eventPublisher;
-        this.systemLogService = systemLogService;
         this.customerDebtRepository = customerDebtRepository;
     }
 
@@ -288,10 +283,11 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
 
         // LƯU Ý: Thao tác tính giá KHÔNG tự động chuyển trạng thái đơn (giữ nguyên trạng thái hiện tại)
         Order savedOrder = orderRepository.save(order);
-        systemLogService.logWithChange(managerId, "ORDER_PRICE_CALCULATED", "ORDER", orderId,
+        eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                managerId, "ORDER_PRICE_CALCULATED", "ORDER", orderId,
                 "Quản lý tính giá đơn hàng #" + orderId + " (Tổng tiền: " + totalAmount + ", Giảm giá: " + orderDiscount + ")",
                 AuditValueUtils.toJson(Map.of("totalAmount", oldTotal != null ? oldTotal : 0L, "discountAmount", oldDiscount != null ? oldDiscount : 0L)),
-                AuditValueUtils.toJson(Map.of("totalAmount", totalAmount, "discountAmount", orderDiscount)));
+                AuditValueUtils.toJson(Map.of("totalAmount", totalAmount, "discountAmount", orderDiscount))));
         log.info("[Order] Quản lý ID={} đã tính giá cho đơn hàng ID={}: Tạm tính={}, Giảm giá đơn={}, Tổng thanh toán={}",
                 managerId, orderId, subtotalAmount, orderDiscount, totalAmount);
 
@@ -342,8 +338,9 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
                 managerId
         ));
 
-        systemLogService.log(managerId, "ORDER_CONFIRMED", "ORDER", orderId,
-                "Quản lý xác nhận đơn hàng #" + orderId);
+        eventPublisher.publishEvent(SystemAuditEvent.of(
+                managerId, "ORDER_CONFIRMED", "ORDER", orderId,
+                "Quản lý xác nhận đơn hàng #" + orderId));
 
         log.info("[Order] Quản lý ID={} đã xác nhận đơn hàng ID={}", managerId, orderId);
 
@@ -398,10 +395,11 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
                 managerId
         ));
 
-        systemLogService.logWithChange(managerId, "ORDER_STATUS_UPDATED", "ORDER", orderId,
+        eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                managerId, "ORDER_STATUS_UPDATED", "ORDER", orderId,
                 "Quản lý chuyển trạng thái đơn hàng #" + orderId + " từ " + fromStatus + " sang " + toStatus,
                 AuditValueUtils.toJson(Map.of("status", fromStatus.name())),
-                AuditValueUtils.toJson(Map.of("status", toStatus.name())));
+                AuditValueUtils.toJson(Map.of("status", toStatus.name()))));
 
         log.info("[Order] Quản lý ID={} cập nhật trạng thái đơn hàng ID={} từ {} sang {}", managerId, orderId, fromStatus, toStatus);
 
@@ -458,10 +456,11 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
                 managerId
         ));
 
-        systemLogService.logWithChange(managerId, "ORDER_CANCELLED_BY_STAFF", "ORDER", orderId,
+        eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                managerId, "ORDER_CANCELLED_BY_STAFF", "ORDER", orderId,
                 "Quản lý hủy đơn hàng #" + orderId,
                 AuditValueUtils.toJson(Map.of("status", fromStatus.name())),
-                AuditValueUtils.toJson(Map.of("status", OrderStatus.CANCELLED.name())));
+                AuditValueUtils.toJson(Map.of("status", OrderStatus.CANCELLED.name()))));
 
         log.info("[Order] Quản lý ID={} đã hủy đơn hàng ID={}", managerId, orderId);
 
@@ -525,10 +524,11 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
                 managerId
         ));
 
-        systemLogService.logWithChange(managerId, "ORDER_CANCEL_UNDONE_BY_STAFF", "ORDER", orderId,
+        eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                managerId, "ORDER_CANCEL_UNDONE_BY_STAFF", "ORDER", orderId,
                 "Quản lý hoàn tác hủy đơn hàng #" + orderId + ", khôi phục về " + previousStatus,
                 AuditValueUtils.toJson(Map.of("status", OrderStatus.CANCELLED.name())),
-                AuditValueUtils.toJson(Map.of("status", previousStatus.name())));
+                AuditValueUtils.toJson(Map.of("status", previousStatus.name()))));
 
         log.info("[Order] Quản lý ID={} hoàn tác hủy thành công đơn hàng ID={}, khôi phục về trạng thái {}",
                 managerId, orderId, previousStatus);

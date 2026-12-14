@@ -10,8 +10,8 @@ import com.hmp.sales.feature.product.dto.*;
 import com.hmp.sales.feature.product.entity.*;
 import com.hmp.sales.feature.product.repository.*;
 import com.hmp.sales.feature.product.service.impl.ProductServiceImpl;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
 import com.hmp.sales.feature.user.entity.User;
+import org.springframework.context.ApplicationEventPublisher;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.security.PermissionEvaluationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,7 +82,7 @@ class ProductServiceImplTest {
     private PermissionEvaluationService permissionEvaluationService;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private FileStorageService fileStorageService;
@@ -378,7 +378,7 @@ class ProductServiceImplTest {
                 productRepository, productImageRepository, productVariantRepository,
                 productColorRepository, productPriceRepository, categoryRepository,
                 brandRepository, colorRepository, unitRepository, userRepository,
-                permissionEvaluationService, systemLogService, null, null
+                permissionEvaluationService, null, null
         );
 
         MockMultipartFile file = new MockMultipartFile("image", "test.png", "image/png", new byte[]{1, 2, 3});

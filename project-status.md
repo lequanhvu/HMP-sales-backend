@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-11 | By: @antigravity | Session: #30
+> Last updated: 2026-12-14 | By: @antigravity | Session: #31
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,18 @@
 ---
 
 ## Completed
+- ✅ **Refactor Phân hệ Nhật ký Hệ thống (`feature/systemlog`) sang Spring Event (`AFTER_COMMIT` + `REQUIRES_NEW`) & Bổ sung `ip_address` (Session #31 - Completed)**:
+  - **Kiến trúc Event-Driven & Cô lập Giao dịch**:
+    - Tạo mới [`SystemAuditEvent`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/event/SystemAuditEvent.java), [`SecurityAuditEvent`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/event/SecurityAuditEvent.java) và [`SystemLogEventListener`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/listener/SystemLogEventListener.java).
+    - Sử dụng `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)` cho log nghiệp vụ và `@EventListener` cho log bảo mật, kết hợp `@Transactional(propagation = Propagation.REQUIRES_NEW)` trong [`SystemLogServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/service/impl/SystemLogServiceImpl.java) cùng khối `try/catch` cô lập lỗi để lỗi ghi log không bao giờ làm hỏng nghiệp vụ chính.
+    - Gỡ bỏ hoàn toàn dependency `SystemLogService` khỏi 14 service nghiệp vụ (`auth`, `category`, `debt`, `order`, `product`, `setting`, `user`), chuyển sang `ApplicationEventPublisher`.
+  - **Thu thập Địa chỉ IP (`ip_address`)**:
+    - Bật `server.forward-headers-strategy: native` trong [`application.yaml`](file:///d:/HMP/sales-backend/src/main/resources/application.yaml) và tạo [`RequestIpUtils`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/common/util/RequestIpUtils.java).
+    - Bổ sung cột `ip_address VARCHAR(45)` qua [`V2__add_ip_address_to_system_logs.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V2__add_ip_address_to_system_logs.sql), cập nhật [`SystemLog`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/entity/SystemLog.java), [`SystemLogSummaryResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/dto/SystemLogSummaryResponse.java) và [`SystemLogDetailResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/dto/SystemLogDetailResponse.java).
+  - **Đồng bộ & Kiểm thử**:
+    - Bổ sung [`UserAgentUtils`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/common/util/UserAgentUtils.java) (Singleton `uap-java`), [`RequestAuditContext`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/common/util/RequestAuditContext.java), migration [`V3__expand_system_logs_audit_metadata.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V3__expand_system_logs_audit_metadata.sql), `@EntityGraph` trong [`SystemLogRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/repository/SystemLogRepository.java) truy xuất `actorName`/`actorEmail`/`actorRole` từ `user_id`, cùng các bộ lọc `actorId`, `entityType`, `actionGroup`, `status`, `keyword`.
+    - Cập nhật [`database.md`](file:///d:/HMP/sales-backend/database.md), [`api-spec.md`](file:///d:/HMP/sales-backend/api-spec.md), [`feature/systemlog/CONTEXT.md`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/CONTEXT.md).
+    - Viết mới [`RequestIpUtilsTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/common/util/RequestIpUtilsTest.java), [`UserAgentUtilsTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/common/util/UserAgentUtilsTest.java), [`SystemLogEventListenerTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/systemlog/listener/SystemLogEventListenerTest.java) và cập nhật toàn bộ unit test liên quan (**586/586 tests pass 100%**).
 - ✅ **Đối chiếu giá đơn hàng chống chỉnh sửa trình duyệt & Phân hệ Quản lý Công nợ Khách hàng (`feature/debt`) (Session #30 - Completed)**:
   - **Đơn hàng (`feature/order`)**:
     - Bổ sung `expectedTotalPrice` vào [`OrderItemPriceRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/OrderItemPriceRequest.java) và `expectedSubtotalAmount`, `expectedTotalAmount` vào [`CalculateOrderRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/CalculateOrderRequest.java).

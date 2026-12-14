@@ -8,9 +8,11 @@ import com.hmp.sales.feature.setting.dto.SettingResponse;
 import com.hmp.sales.feature.setting.entity.SystemSetting;
 import com.hmp.sales.feature.setting.repository.SystemSettingRepository;
 import com.hmp.sales.feature.setting.service.SystemSettingService;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,25 +31,26 @@ public class SystemSettingServiceImpl implements SystemSettingService {
 
     private final SystemSettingRepository systemSettingRepository;
     private final AppProperties appProperties;
-    private final SystemLogService systemLogService;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Khởi tạo service với các phụ thuộc cần thiết.
      *
      * @param systemSettingRepository repository tham số cấu hình
      * @param appProperties          cấu hình ứng dụng chung
-     * @param systemLogService       service ghi nhật ký hệ thống
      * @param userRepository         repository người dùng, dùng để ghi nhận người cập nhật
+     * @param eventPublisher         publisher phát sự kiện kiểm toán hệ thống
      */
+    @Autowired
     public SystemSettingServiceImpl(SystemSettingRepository systemSettingRepository,
                                     AppProperties appProperties,
-                                    SystemLogService systemLogService,
-                                    UserRepository userRepository) {
+                                    UserRepository userRepository,
+                                    @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.systemSettingRepository = systemSettingRepository;
         this.appProperties = appProperties;
-        this.systemLogService = systemLogService;
         this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -80,10 +83,13 @@ public class SystemSettingServiceImpl implements SystemSettingService {
         }
         SystemSetting saved = systemSettingRepository.save(setting);
 
-        systemLogService.logWithChange(actorId, "SYSTEM_SETTING_UPDATED", "SYSTEM_SETTING", saved.getId(),
-                "Cập nhật cấu hình hệ thống " + settingKey,
-                AuditValueUtils.toJson(Map.of("key", settingKey, "value", oldValue)),
-                AuditValueUtils.toJson(Map.of("key", settingKey, "value", newValue)));
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    actorId, "SYSTEM_SETTING_UPDATED", "SYSTEM_SETTING", saved.getId(),
+                    "Cập nhật cấu hình hệ thống " + settingKey,
+                    AuditValueUtils.toJson(Map.of("key", settingKey, "value", oldValue)),
+                    AuditValueUtils.toJson(Map.of("key", settingKey, "value", newValue))));
+        }
         return toResponse(saved);
     }
 

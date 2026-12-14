@@ -64,6 +64,10 @@ public class SystemLog {
     @Column(name = "entity_id")
     private Long entityId;
 
+    /** Mã hiển thị của thực thể bị ảnh hưởng (ví dụ {@code #DH105}, {@code #SP100}). */
+    @Column(name = "entity_code", length = 100)
+    private String entityCode;
+
     /** Mô tả hành động bằng tiếng Việt. */
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
@@ -75,6 +79,35 @@ public class SystemLog {
     /** Trạng thái sau thay đổi (chuỗi JSON ngắn, đã loại bỏ dữ liệu nhạy cảm). */
     @Column(name = "new_value", columnDefinition = "TEXT")
     private String newValue;
+
+    /** Địa chỉ IP (IPv4/IPv6) của client thực hiện hành động ({@code null} nếu do hệ thống). */
+    @Column(name = "ip_address", length = 45)
+    private String ipAddress;
+
+    /** Chuỗi thiết bị/trình duyệt đã phân tích thân thiện (ví dụ {@code "Chrome 131 trên Windows 10"}). */
+    @Column(name = "device_info", length = 150)
+    private String deviceInfo;
+
+    /** Chuỗi User-Agent gốc từ HTTP Request (lưu nguyên bản để điều tra kỹ thuật). */
+    @Column(name = "user_agent", length = 512)
+    private String userAgent;
+
+    /** Phương thức HTTP của request (GET, POST, PUT, PATCH, DELETE). */
+    @Column(name = "http_method", length = 16)
+    private String httpMethod;
+
+    /** Đường dẫn API endpoint được gọi. */
+    @Column(name = "endpoint", length = 255)
+    private String endpoint;
+
+    /** Kết quả thực thi hành động ({@code SUCCESS} hoặc {@code FAILED}). */
+    @Column(name = "status", nullable = false, length = 20)
+    @Builder.Default
+    private String status = "SUCCESS";
+
+    /** Thông báo lỗi khi thao tác thất bại ({@code status = FAILED}). */
+    @Column(name = "error_message", length = 500)
+    private String errorMessage;
 
     /** Thời điểm ghi nhận. */
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -93,6 +126,9 @@ public class SystemLog {
         }
         if (this.isDeleted == null) {
             this.isDeleted = false;
+        }
+        if (this.status == null || this.status.isBlank()) {
+            this.status = "SUCCESS";
         }
     }
 

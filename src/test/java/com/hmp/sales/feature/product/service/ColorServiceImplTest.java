@@ -10,7 +10,7 @@ import com.hmp.sales.feature.product.entity.Color;
 import com.hmp.sales.feature.product.entity.ColorStatus;
 import com.hmp.sales.feature.product.repository.ColorRepository;
 import com.hmp.sales.feature.product.service.impl.ColorServiceImpl;
-import com.hmp.sales.feature.systemlog.service.SystemLogService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,7 +43,7 @@ class ColorServiceImplTest {
     private ColorRepository colorRepository;
 
     @Mock
-    private SystemLogService systemLogService;
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private FileStorageService fileStorageService;
@@ -188,7 +188,7 @@ class ColorServiceImplTest {
     @Test
     @DisplayName("createColor (Multipart) - Khi FileStorageService null ném BusinessRuleException")
     void createColor_withMultipartFile_whenFileStorageNull_throwsException() {
-        ColorServiceImpl serviceWithoutStorage = new ColorServiceImpl(colorRepository, systemLogService);
+        ColorServiceImpl serviceWithoutStorage = new ColorServiceImpl(colorRepository, eventPublisher);
         MockMultipartFile file = new MockMultipartFile("image", "color.jpg", "image/jpeg", "fake".getBytes());
 
         assertThatThrownBy(() -> serviceWithoutStorage.createColor("Xanh rêu", file, null))
