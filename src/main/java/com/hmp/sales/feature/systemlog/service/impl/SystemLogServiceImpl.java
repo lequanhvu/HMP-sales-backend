@@ -287,6 +287,7 @@ public class SystemLogServiceImpl implements SystemLogService {
             case "FEATURED_PRODUCT" -> "#NB";
             case "DEBT" -> "#CN";
             case "USER" -> "#USR";
+            case "ADDRESS" -> "#DC";
             case "ROLE" -> "#ROLE";
             case "SYSTEM_SETTING" -> "#CFG";
             default -> "#";

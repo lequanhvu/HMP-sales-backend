@@ -77,6 +77,22 @@ class AuditValueUtilsTest {
     }
 
     @Test
+    @DisplayName("toJson - Hỗ trợ serialize DTO/Record lồng nhau và lọc khóa nhạy cảm đệ quy")
+    void toJson_supportsDtoAndNestedSanitization() {
+        record NestedItem(String name, String secretKey) {}
+        record SampleDto(String title, Integer count, String password, NestedItem item) {}
+
+        SampleDto dto = new SampleDto("Tôn lạnh", 5, "hidden123", new NestedItem("Màu xanh", "sec-1"));
+        String json = AuditValueUtils.toJson(dto);
+
+        assertThat(json).contains("\"title\":\"Tôn lạnh\"");
+        assertThat(json).contains("\"count\":5");
+        assertThat(json).contains("\"name\":\"Màu xanh\"");
+        assertThat(json).doesNotContain("hidden123");
+        assertThat(json).doesNotContain("sec-1");
+    }
+
+    @Test
     @DisplayName("truncate - Cắt ngắn chuỗi vượt quá độ dài tối đa")
     void truncate_success() {
         assertThat(AuditValueUtils.truncate(null, 10)).isNull();

@@ -8,6 +8,7 @@ import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.dto.UpdateProfileRequest;
+import com.hmp.sales.feature.user.dto.UserProfileAuditSnapshot;
 import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
@@ -66,12 +67,16 @@ public class UserProfileServiceImpl implements UserProfileService {
     @Transactional
     public UserProfileResponse updateProfile(Long userId, UpdateProfileRequest request) {
         User user = findActiveUser(userId);
+        UserProfileAuditSnapshot oldSnapshot = UserProfileAuditSnapshot.fromEntity(user);
+        boolean fullNameChanged = false;
         boolean phoneChanged = false;
-        String oldPhone = null;
-        String newPhoneValue = null;
 
         if (request.fullName() != null && !request.fullName().isBlank()) {
-            user.setFullName(request.fullName().trim());
+            String newName = request.fullName().trim();
+            if (!Objects.equals(user.getFullName(), newName)) {
+                fullNameChanged = true;
+                user.setFullName(newName);
+            }
         }
 
         if (request.phone() != null && !request.phone().isBlank()) {
@@ -81,8 +86,6 @@ public class UserProfileServiceImpl implements UserProfileService {
                     throw new BusinessRuleException("Số điện thoại cần được xác thực OTP trước khi cập nhật.");
                 }
                 phoneChanged = true;
-                oldPhone = user.getPhone();
-                newPhoneValue = newPhone;
                 user.setPhone(newPhone);
             }
         }
@@ -92,12 +95,17 @@ public class UserProfileServiceImpl implements UserProfileService {
             eventPublisher.publishEvent(new SearchIndexInvalidationEvent(
                     SearchResourceType.USER, savedUser.getId(), SearchIndexInvalidationEvent.Operation.UPSERT));
         }
-        if (phoneChanged && eventPublisher != null) {
+        if ((fullNameChanged || phoneChanged) && eventPublisher != null) {
+            UserProfileAuditSnapshot newSnapshot = UserProfileAuditSnapshot.fromEntity(savedUser);
+            String action = (phoneChanged && !fullNameChanged) ? "USER_PHONE_CHANGED" : "USER_PROFILE_UPDATED";
+            String description = (phoneChanged && !fullNameChanged)
+                    ? "Người dùng thay đổi số điện thoại"
+                    : "Người dùng cập nhật thông tin cá nhân";
             eventPublisher.publishEvent(SystemAuditEvent.withChange(
-                    userId, "USER_PHONE_CHANGED", "USER", userId,
-                    "Người dùng thay đổi số điện thoại",
-                    maskedPhoneJson(oldPhone),
-                    maskedPhoneJson(newPhoneValue)));
+                    userId, action, "USER", userId,
+                    description,
+                    AuditValueUtils.toJson(oldSnapshot),
+                    AuditValueUtils.toJson(newSnapshot)));
         }
         log.info("[UserProfileService] Đã cập nhật hồ sơ cho người dùng ID: {}", userId);
         return UserProfileResponse.fromEntity(savedUser);

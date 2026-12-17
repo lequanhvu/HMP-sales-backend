@@ -7,6 +7,7 @@ import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.feature.debt.dto.CreateDebtRequest;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
+import com.hmp.sales.feature.debt.dto.UpdateDebtRequest;
 import com.hmp.sales.feature.debt.entity.CustomerDebt;
 import com.hmp.sales.feature.debt.entity.DebtPayment;
 import com.hmp.sales.feature.debt.entity.PaymentMethod;
@@ -18,7 +19,9 @@ import com.hmp.sales.feature.file.service.FileStorageService;
 import com.hmp.sales.feature.order.entity.Order;
 import com.hmp.sales.feature.order.entity.OrderStatus;
 import com.hmp.sales.feature.order.repository.OrderRepository;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.entity.User;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -311,5 +314,40 @@ class DebtServiceImplTest {
 
         assertThatThrownBy(() -> debtService.getMyDebtByOrderId(otherCustomer.getId(), 10025L))
                 .isInstanceOf(UnauthorizedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("updateDebt - Cập nhật nợ gốc thành công và ghi SystemAuditEvent với oldValue/newValue")
+    void updateDebt_validRequest_successAndPublishesAudit() {
+        when(customerDebtRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(debt));
+        when(customerDebtRepository.save(any(CustomerDebt.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(debtPaymentRepository.findByDebtIdAndIsDeletedFalseOrderByPaymentDateDescIdDesc(1L)).thenReturn(List.of());
+
+        UpdateDebtRequest request = new UpdateDebtRequest(6_000_000L, "Điều chỉnh thêm phụ phí");
+        DebtDetailResponse response = debtService.updateDebt(2L, 1L, request);
+
+        assertThat(response.originalAmount()).isEqualTo(6_000_000L);
+        assertThat(response.remainingAmount()).isEqualTo(5_000_000L);
+        assertThat(response.isCompleted()).isFalse();
+
+        ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        SystemAuditEvent event = captor.getValue();
+        assertThat(event.action()).isEqualTo("DEBT_UPDATED");
+        assertThat(event.oldValue()).contains("\"originalAmount\":5000000");
+        assertThat(event.newValue()).contains("\"originalAmount\":6000000");
+        assertThat(event.newValue()).contains("\"note\":\"Điều chỉnh thêm phụ phí\"");
+    }
+
+    @Test
+    @DisplayName("updateDebt - Từ chối khi nợ gốc mới nhỏ hơn số tiền đã thanh toán")
+    void updateDebt_lessThanPaidAmount_throwsBusinessRuleException() {
+        when(customerDebtRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(debt));
+
+        UpdateDebtRequest request = new UpdateDebtRequest(500_000L, null);
+
+        assertThatThrownBy(() -> debtService.updateDebt(2L, 1L, request))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("nhỏ hơn số tiền đã thanh toán");
     }
 }

@@ -16,6 +16,7 @@ import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 import com.hmp.sales.feature.systemlog.event.SecurityAuditEvent;
 import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
+import com.hmp.sales.feature.user.dto.UserAuditSnapshot;
 import com.hmp.sales.feature.user.entity.AuthProvider;
 import com.hmp.sales.feature.user.entity.Role;
 import com.hmp.sales.feature.user.entity.RoleCode;
@@ -234,9 +235,12 @@ public class AuthServiceImpl implements AuthService {
         User saved = userRepository.save(newUser);
         log.info("Tạo tài khoản CUSTOMER mới cho email={}", payload.email());
         if (eventPublisher != null) {
-            eventPublisher.publishEvent(SystemAuditEvent.of(
+            UserAuditSnapshot newSnapshot = UserAuditSnapshot.fromEntity(saved);
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
                     saved.getId(), "CUSTOMER_REGISTERED", "USER", saved.getId(),
-                    "Khách hàng đăng ký tài khoản qua Google: " + AuditValueUtils.maskEmail(saved.getEmail())));
+                    "Khách hàng đăng ký tài khoản qua Google: " + AuditValueUtils.maskEmail(saved.getEmail()),
+                    null,
+                    AuditValueUtils.toJson(newSnapshot)));
             eventPublisher.publishEvent(new SearchIndexInvalidationEvent(
                     SearchResourceType.USER, saved.getId(), SearchIndexInvalidationEvent.Operation.UPSERT));
         }

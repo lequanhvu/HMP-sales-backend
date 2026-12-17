@@ -5,12 +5,15 @@ import com.hmp.sales.common.exception.InvalidOrderStateException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.common.response.PageResponse;
+import com.hmp.sales.common.util.AuditValueUtils;
 import com.hmp.sales.common.util.DateUtils;
 import com.hmp.sales.feature.debt.dto.CreateDebtRequest;
+import com.hmp.sales.feature.debt.dto.DebtAuditSnapshot;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
 import com.hmp.sales.feature.debt.dto.DebtPaymentResponse;
 import com.hmp.sales.feature.debt.dto.DebtSummaryResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
+import com.hmp.sales.feature.debt.dto.UpdateDebtRequest;
 import com.hmp.sales.feature.debt.entity.CustomerDebt;
 import com.hmp.sales.feature.debt.entity.DebtPayment;
 import com.hmp.sales.feature.debt.repository.CustomerDebtRepository;
@@ -131,8 +134,9 @@ public class DebtServiceImpl implements DebtService {
 
         CustomerDebt savedDebt = customerDebtRepository.save(debt);
 
+        String resolvedEvidence = null;
         if (initialPaid > 0L) {
-            String resolvedEvidence = resolveEvidenceUrl(request.allUploadedFiles(), request.imageEvidence());
+            resolvedEvidence = resolveEvidenceUrl(request.allUploadedFiles(), request.imageEvidence());
             DebtPayment initialPayment = DebtPayment.builder()
                     .debt(savedDebt)
                     .amount(initialPaid)
@@ -147,10 +151,19 @@ public class DebtServiceImpl implements DebtService {
         }
 
         if (eventPublisher != null) {
-            eventPublisher.publishEvent(SystemAuditEvent.of(
+            DebtAuditSnapshot newSnapshot = DebtAuditSnapshot.fromEntity(
+                    savedDebt,
+                    initialPaid > 0L ? initialPaid : null,
+                    initialPaid > 0L && request.paymentMethod() != null ? request.paymentMethod().name() : null,
+                    trimToNull(request.note()),
+                    resolvedEvidence
+            );
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
                     staffId, "DEBT_CREATED", "DEBT", savedDebt.getId(),
                     "Khởi tạo công nợ cho đơn hàng #" + order.getId()
-                            + " (Nợ gốc: " + originalAmount + ", Đã trả: " + initialPaid + ")"));
+                            + " (Nợ gốc: " + originalAmount + ", Đã trả: " + initialPaid + ")",
+                    null,
+                    AuditValueUtils.toJson(newSnapshot)));
         }
 
         return buildDebtDetailResponse(savedDebt);
@@ -223,6 +236,7 @@ public class DebtServiceImpl implements DebtService {
         User staff = userRepository.findById(staffId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin nhân viên ID: " + staffId));
 
+        DebtAuditSnapshot oldSnapshot = DebtAuditSnapshot.fromEntity(debt);
         String resolvedEvidence = resolveEvidenceUrl(request.allUploadedFiles(), request.imageEvidence());
         Instant now = Instant.now();
 
@@ -252,10 +266,65 @@ public class DebtServiceImpl implements DebtService {
         CustomerDebt savedDebt = customerDebtRepository.save(debt);
 
         if (eventPublisher != null) {
-            eventPublisher.publishEvent(SystemAuditEvent.of(
+            DebtAuditSnapshot newSnapshot = DebtAuditSnapshot.fromEntity(
+                    savedDebt,
+                    amount,
+                    request.paymentMethod() != null ? request.paymentMethod().name() : null,
+                    trimToNull(request.note()),
+                    resolvedEvidence
+            );
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
                     staffId, "DEBT_PAYMENT_RECORDED", "DEBT", savedDebt.getId(),
                     "Ghi nhận thanh toán " + amount + " VNĐ cho công nợ #" + savedDebt.getId()
-                            + " (Còn lại: " + updatedRemaining + " VNĐ)"));
+                            + " (Còn lại: " + updatedRemaining + " VNĐ)",
+                    AuditValueUtils.toJson(oldSnapshot),
+                    AuditValueUtils.toJson(newSnapshot)));
+        }
+
+        return buildDebtDetailResponse(savedDebt);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public DebtDetailResponse updateDebt(Long staffId, Long debtId, UpdateDebtRequest request) {
+        CustomerDebt debt = customerDebtRepository.findByIdAndIsDeletedFalse(debtId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy công nợ ID: " + debtId));
+
+        long newOriginalAmount = request.originalAmount();
+        if (newOriginalAmount <= 0L) {
+            throw new BusinessRuleException("Số tiền nợ gốc phải lớn hơn 0.");
+        }
+        long paidAmount = debt.getPaidAmount() != null ? debt.getPaidAmount() : 0L;
+        if (newOriginalAmount < paidAmount) {
+            throw new BusinessRuleException(
+                    "Số tiền nợ gốc mới (" + newOriginalAmount + ") không được nhỏ hơn số tiền đã thanh toán (" + paidAmount + ").");
+        }
+
+        DebtAuditSnapshot oldSnapshot = DebtAuditSnapshot.fromEntity(debt);
+        Instant now = Instant.now();
+        long updatedRemaining = newOriginalAmount - paidAmount;
+        boolean completed = updatedRemaining == 0L;
+
+        debt.setOriginalAmount(newOriginalAmount);
+        debt.setRemainingAmount(updatedRemaining);
+        debt.setIsCompleted(completed);
+        debt.setCompleteAt(completed ? (debt.getCompleteAt() != null ? debt.getCompleteAt() : now) : null);
+        debt.setUpdatedAt(now);
+
+        CustomerDebt savedDebt = customerDebtRepository.save(debt);
+
+        if (eventPublisher != null) {
+            String note = trimToNull(request.note());
+            DebtAuditSnapshot newSnapshot = DebtAuditSnapshot.fromEntity(savedDebt, null, null, note, null);
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    staffId, "DEBT_UPDATED", "DEBT", savedDebt.getId(),
+                    "Chỉnh sửa công nợ #" + savedDebt.getId()
+                            + " (Nợ gốc mới: " + newOriginalAmount + " VNĐ, Còn lại: " + updatedRemaining + " VNĐ)",
+                    AuditValueUtils.toJson(oldSnapshot),
+                    AuditValueUtils.toJson(newSnapshot)));
         }
 
         return buildDebtDetailResponse(savedDebt);

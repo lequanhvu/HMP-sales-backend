@@ -292,6 +292,12 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ProductDetailResponse createProduct(Long categoryId, ProductCreateRequest request, Long managerId) {
+        Product product = createProductInternal(categoryId, request, managerId, true);
+        boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
+        return ProductDetailResponse.fromEntity(product, priceVisible);
+    }
+
+    private Product createProductInternal(Long categoryId, ProductCreateRequest request, Long managerId, boolean emitAudit) {
         Category category = categoryRepository.findByIdAndIsDeletedFalse(categoryId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục ID: " + categoryId));
 
@@ -327,23 +333,39 @@ public class ProductServiceImpl implements ProductService {
         product = productRepository.save(product);
 
         // Khởi tạo các biến thể ban đầu
+        List<ProductVariant> createdVariants = new ArrayList<>();
         for (ProductVariantRequest varReq : request.variants()) {
-            createVariantInternal(product, varReq);
+            createdVariants.add(createVariantInternal(product, varReq));
         }
 
-        // Khởi tạo ảnh có sẵn nếu có
+        // Khởi tạo ảnh có sẵn nếu có (không phát audit riêng để gộp chung vào PRODUCT_CREATED)
         if (request.images() != null && !request.images().isEmpty()) {
-            uploadProductImages(product.getId(), request.images());
+            uploadProductImagesInternal(product.getId(), request.images(), false);
         }
 
         log.info("[ProductService] Tạo sản phẩm '{}' (ID={}) trong danh mục ID={}", product.getProductName(), product.getId(), categoryId);
         publishSearchInvalidation(product.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
-        publishAuditEvent(SystemAuditEvent.of(managerId, "PRODUCT_CREATED", "PRODUCT", product.getId(),
-                "Tạo sản phẩm: " + product.getProductName()));
         // Reload để có full children
         product = findProductById(product.getId());
-        boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
-        return ProductDetailResponse.fromEntity(product, priceVisible);
+        if (emitAudit) {
+            publishProductCreatedAudit(managerId, product, createdVariants);
+        }
+        return product;
+    }
+
+    private void publishProductCreatedAudit(Long managerId, Product product, List<ProductVariant> fallbackVariants) {
+        List<ProductVariant> variants = (product.getVariants() != null && !product.getVariants().isEmpty())
+                ? product.getVariants()
+                : fallbackVariants;
+        List<ProductImage> images = productImageRepository.findByProductIdAndIsDeletedFalseOrderByDisplayOrderAsc(product.getId());
+        if ((images == null || images.isEmpty()) && product.getImages() != null && !product.getImages().isEmpty()) {
+            images = product.getImages();
+        }
+        ProductCreateAuditSnapshot createSnapshot = ProductCreateAuditSnapshot.from(product, variants, images);
+        publishAuditEvent(SystemAuditEvent.withChange(managerId, "PRODUCT_CREATED", "PRODUCT", product.getId(),
+                "Tạo sản phẩm: " + product.getProductName(),
+                null,
+                AuditValueUtils.toJson(createSnapshot)));
     }
 
     /** {@inheritDoc} */
@@ -362,11 +384,11 @@ public class ProductServiceImpl implements ProductService {
             }
         }
 
-        ProductDetailResponse created = createProduct(categoryId, request, managerId);
-        Long productId = created.id();
+        Product created = createProductInternal(categoryId, request, managerId, false);
+        Long productId = created.getId();
 
         if (primaryImage != null && !primaryImage.isEmpty()) {
-            uploadProductImage(productId, primaryImage, null, true, 0);
+            uploadProductImagesInternal(productId, List.of(primaryImage), true, 0, false);
         }
 
         if (secondaryImages != null && !secondaryImages.isEmpty()) {
@@ -374,11 +396,13 @@ public class ProductServiceImpl implements ProductService {
                     .filter(f -> f != null && !f.isEmpty())
                     .toList();
             if (!validSecondary.isEmpty()) {
-                uploadProductImages(productId, validSecondary, false, 1);
+                uploadProductImagesInternal(productId, validSecondary, false, 1, false);
             }
         }
 
         Product reloaded = findProductById(productId);
+        List<ProductVariant> variants = productVariantRepository.findByProductIdAndIsDeletedFalse(productId);
+        publishProductCreatedAudit(managerId, reloaded, variants);
         boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
         return ProductDetailResponse.fromEntity(reloaded, priceVisible);
     }
@@ -406,7 +430,7 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     public ProductDetailResponse updateProduct(Long productId, ProductUpdateRequest request) {
         Product product = findProductById(productId);
-        String oldName = product.getProductName();
+        ProductUpdateAuditSnapshot oldSnapshot = ProductUpdateAuditSnapshot.fromEntity(product);
 
         if (request.productName() != null && !request.productName().isBlank()) {
             product.setProductName(request.productName().trim());
@@ -430,12 +454,13 @@ public class ProductServiceImpl implements ProductService {
         }
 
         product = productRepository.save(product);
+        ProductUpdateAuditSnapshot newSnapshot = ProductUpdateAuditSnapshot.fromEntity(product);
         publishSearchInvalidation(product.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
         Long actorId = SecurityUtils.extractCurrentUserId();
         publishAuditEvent(SystemAuditEvent.withChange(actorId, "PRODUCT_UPDATED", "PRODUCT", productId,
                 "Cập nhật sản phẩm: " + product.getProductName(),
-                AuditValueUtils.toJson(Map.of("productName", oldName)),
-                AuditValueUtils.toJson(Map.of("productName", product.getProductName()))));
+                AuditValueUtils.toJson(oldSnapshot),
+                AuditValueUtils.toJson(newSnapshot)));
         boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
         return ProductDetailResponse.fromEntity(product, priceVisible);
     }
@@ -502,6 +527,10 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public List<ProductImageResponse> uploadProductImages(Long productId, List<ProductImageUploadRequest> requests) {
+        return uploadProductImagesInternal(productId, requests, true);
+    }
+
+    private List<ProductImageResponse> uploadProductImagesInternal(Long productId, List<ProductImageUploadRequest> requests, boolean emitAudit) {
         if (requests == null || requests.isEmpty()) {
             throw new BusinessRuleException("Danh sách ảnh tải lên không được để trống.");
         }
@@ -538,6 +567,9 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessRuleException("Sản phẩm đã đủ tối đa " + maxTotal + " ảnh.");
         }
 
+        List<ProductImage> oldImages = productImageRepository.findByProductIdAndIsDeletedFalseOrderByDisplayOrderAsc(productId);
+        ProductImageAuditSnapshot oldImageSnapshot = ProductImageAuditSnapshot.fromImages(oldImages);
+
         List<ProductImage> imagesToSave = requests.stream()
                 .map(req -> ProductImage.builder()
                         .product(product)
@@ -554,9 +586,17 @@ public class ProductServiceImpl implements ProductService {
             publishSearchInvalidation(productId, SearchIndexInvalidationEvent.Operation.UPSERT);
         }
 
-        Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "PRODUCT_IMAGES_UPLOADED", "PRODUCT", productId,
-                "Tải lên " + savedImages.size() + " ảnh cho sản phẩm #" + productId));
+        List<ProductImage> combinedImages = new ArrayList<>(oldImages);
+        combinedImages.addAll(savedImages);
+        ProductImageAuditSnapshot newImageSnapshot = ProductImageAuditSnapshot.fromImages(combinedImages);
+
+        if (emitAudit) {
+            Long actorId = SecurityUtils.extractCurrentUserId();
+            publishAuditEvent(SystemAuditEvent.withChange(actorId, "PRODUCT_IMAGES_UPLOADED", "PRODUCT", productId,
+                    "Tải lên " + savedImages.size() + " ảnh cho sản phẩm #" + productId,
+                    AuditValueUtils.toJson(oldImageSnapshot),
+                    AuditValueUtils.toJson(newImageSnapshot)));
+        }
         return savedImages.stream().map(ProductImageResponse::fromEntity).toList();
     }
 
@@ -565,6 +605,12 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     public List<ProductImageResponse> uploadProductImages(Long productId, List<MultipartFile> imageFiles,
                                                            Boolean isPrimary, Integer startDisplayOrder) {
+        return uploadProductImagesInternal(productId, imageFiles, isPrimary, startDisplayOrder, true);
+    }
+
+    private List<ProductImageResponse> uploadProductImagesInternal(Long productId, List<MultipartFile> imageFiles,
+                                                                   Boolean isPrimary, Integer startDisplayOrder,
+                                                                   boolean emitAudit) {
         if (imageFiles == null || imageFiles.isEmpty()) {
             throw new BusinessRuleException("Danh sách tệp ảnh tải lên không được để trống.");
         }
@@ -619,7 +665,7 @@ public class ProductServiceImpl implements ProductService {
             requests.add(new ProductImageUploadRequest(upload.fileUrl(), primary, currentOrder++));
         }
 
-        return uploadProductImages(productId, requests);
+        return uploadProductImagesInternal(productId, requests, emitAudit);
     }
 
     /** {@inheritDoc} */
@@ -720,6 +766,9 @@ public class ProductServiceImpl implements ProductService {
             throw new ResourceNotFoundException("Không tìm thấy ảnh hợp lệ của sản phẩm để xóa.");
         }
 
+        List<ProductImage> oldImages = productImageRepository.findByProductIdAndIsDeletedFalseOrderByDisplayOrderAsc(productId);
+        ProductImageAuditSnapshot oldImageSnapshot = ProductImageAuditSnapshot.fromImages(oldImages);
+
         boolean hadPrimary = images.stream().anyMatch(img -> Boolean.TRUE.equals(img.getIsPrimary()));
         productImageRepository.softDeleteByProductIdAndIds(productId, imageIds);
 
@@ -727,9 +776,17 @@ public class ProductServiceImpl implements ProductService {
             publishSearchInvalidation(productId, SearchIndexInvalidationEvent.Operation.UPSERT);
         }
 
+        Set<Long> deletedIds = new LinkedHashSet<>(imageIds);
+        List<ProductImage> remainingImages = oldImages.stream()
+                .filter(img -> !deletedIds.contains(img.getId()))
+                .toList();
+        ProductImageAuditSnapshot newImageSnapshot = ProductImageAuditSnapshot.fromImages(remainingImages);
+
         Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "PRODUCT_IMAGES_DELETED", "PRODUCT", productId,
-                "Xóa " + images.size() + " ảnh của sản phẩm #" + productId));
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "PRODUCT_IMAGES_DELETED", "PRODUCT", productId,
+                "Xóa " + images.size() + " ảnh của sản phẩm #" + productId,
+                AuditValueUtils.toJson(oldImageSnapshot),
+                AuditValueUtils.toJson(newImageSnapshot)));
         log.info("[ProductService] Đã xóa mềm {} ảnh cho sản phẩm ID={}", images.size(), productId);
     }
 
@@ -746,9 +803,12 @@ public class ProductServiceImpl implements ProductService {
     public ProductVariantResponse addVariant(Long productId, ProductVariantRequest request) {
         Product product = findProductById(productId);
         ProductVariant variant = createVariantInternal(product, request);
+        ProductVariantAuditSnapshot newSnapshot = ProductVariantAuditSnapshot.fromEntity(variant);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "VARIANT_ADDED", "PRODUCT_VARIANT", variant.getId(),
-                "Thêm biến thể '" + variant.getVariantName() + "' cho sản phẩm #" + productId));
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "VARIANT_ADDED", "PRODUCT_VARIANT", variant.getId(),
+                "Thêm biến thể '" + variant.getVariantName() + "' cho sản phẩm #" + productId,
+                null,
+                AuditValueUtils.toJson(newSnapshot)));
         boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
         return ProductVariantResponse.fromEntity(variant, priceVisible);
     }
@@ -760,7 +820,7 @@ public class ProductServiceImpl implements ProductService {
         findProductById(productId);
         ProductVariant variant = productVariantRepository.findByIdAndIsDeletedFalse(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể ID: " + variantId));
-        String oldName = variant.getVariantName();
+        ProductVariantAuditSnapshot oldSnapshot = ProductVariantAuditSnapshot.fromEntity(variant);
 
         if (request.variantName() != null) variant.setVariantName(request.variantName());
         if (request.variantCode() != null) variant.setVariantCode(request.variantCode());
@@ -780,15 +840,17 @@ public class ProductServiceImpl implements ProductService {
             updateColorsForVariant(variant, request.colorIds());
         }
 
+        // Reload variant để đồng bộ cả prices và colors mới nhất
+        variant = productVariantRepository.findByIdAndIsDeletedFalse(variantId).orElse(variant);
+        ProductVariantAuditSnapshot newSnapshot = ProductVariantAuditSnapshot.fromEntity(variant);
+
         Long actorId = SecurityUtils.extractCurrentUserId();
         publishAuditEvent(SystemAuditEvent.withChange(actorId, "VARIANT_UPDATED", "PRODUCT_VARIANT", variantId,
                 "Cập nhật biến thể '" + variant.getVariantName() + "' của sản phẩm #" + productId,
-                AuditValueUtils.toJson(Map.of("variantName", oldName)),
-                AuditValueUtils.toJson(Map.of("variantName", variant.getVariantName()))));
+                AuditValueUtils.toJson(oldSnapshot),
+                AuditValueUtils.toJson(newSnapshot)));
 
         boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
-        // Reload variant
-        variant = productVariantRepository.findByIdAndIsDeletedFalse(variantId).get();
         return ProductVariantResponse.fromEntity(variant, priceVisible);
     }
 
@@ -799,13 +861,16 @@ public class ProductServiceImpl implements ProductService {
         findProductById(productId);
         ProductVariant variant = productVariantRepository.findByIdAndIsDeletedFalse(variantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể ID: " + variantId));
+        ProductVariantAuditSnapshot oldSnapshot = ProductVariantAuditSnapshot.fromEntity(variant);
         productColorRepository.softDeleteByVariantId(variantId);
         productPriceRepository.softDeleteByVariantId(variantId);
         variant.setIsDeleted(true);
         productVariantRepository.save(variant);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "VARIANT_DELETED", "PRODUCT_VARIANT", variantId,
-                "Xóa mềm biến thể '" + variant.getVariantName() + "' của sản phẩm #" + productId));
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "VARIANT_DELETED", "PRODUCT_VARIANT", variantId,
+                "Xóa mềm biến thể '" + variant.getVariantName() + "' của sản phẩm #" + productId,
+                AuditValueUtils.toJson(oldSnapshot),
+                null));
     }
 
     /** {@inheritDoc} */

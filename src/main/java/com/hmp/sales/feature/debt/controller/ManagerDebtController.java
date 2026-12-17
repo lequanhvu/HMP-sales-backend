@@ -9,6 +9,7 @@ import com.hmp.sales.feature.debt.dto.CreateDebtRequest;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
 import com.hmp.sales.feature.debt.dto.DebtSummaryResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
+import com.hmp.sales.feature.debt.dto.UpdateDebtRequest;
 import com.hmp.sales.feature.debt.service.DebtService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
@@ -21,6 +22,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -184,5 +186,24 @@ public class ManagerDebtController {
         DebtDetailResponse result = debtService.recordPayment(staffId, debtId, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiSuccessResponse.success("Ghi nhận thanh toán công nợ thành công.", result));
+    }
+
+    /**
+     * Chỉnh sửa thông tin công nợ (nợ gốc) dành cho Quản lý & Admin.
+     *
+     * @param debtId         ID công nợ
+     * @param request        thông tin điều chỉnh công nợ
+     * @param authentication thông tin nhân viên thực hiện
+     * @return chi tiết công nợ sau khi cập nhật
+     */
+    @PatchMapping(value = "/debts/{debtId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiSuccessResponse<DebtDetailResponse>> updateDebt(
+            @PathVariable Long debtId,
+            @Valid @RequestBody UpdateDebtRequest request,
+            Authentication authentication
+    ) {
+        Long staffId = SecurityUtils.extractUserId(authentication);
+        DebtDetailResponse result = debtService.updateDebt(staffId, debtId, request);
+        return ResponseEntity.ok(ApiSuccessResponse.success("Cập nhật công nợ thành công.", result));
     }
 }

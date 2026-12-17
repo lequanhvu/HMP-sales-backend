@@ -272,6 +272,7 @@ public class DataInitializer implements ApplicationRunner {
             // --- DEBT module ---
             new Object[]{"DEBT_VIEW_ALL",             "DEBT",     "/api/v1/manager/debts/**",                     "GET",    "Xem toàn bộ công nợ và lịch sử thanh toán khách hàng"},
             new Object[]{"DEBT_MANAGE",               "DEBT",     "/api/v1/manager/debts/**",                     "POST",   "Khởi tạo công nợ và ghi nhận thanh toán của khách hàng"},
+            new Object[]{"DEBT_UPDATE",               "DEBT",     "/api/v1/manager/debts/**",                     "PATCH",  "Chỉnh sửa thông tin công nợ khách hàng"},
             new Object[]{"DEBT_VIEW_OWN",             "DEBT",     "/api/v1/debts/**",                             "GET",    "Khách hàng xem công nợ và lịch sử thanh toán của chính mình"}
     );
 
@@ -345,7 +346,7 @@ public class DataInitializer implements ApplicationRunner {
             "ROLE_VIEW_ALL", "PERMISSION_VIEW_ALL", "ROLE_PERMISSION_VIEW", "ROLE_PERMISSION_UPDATE",
             "FILE_UPLOAD",
             "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE",
-            "DEBT_VIEW_ALL", "DEBT_MANAGE", "DEBT_VIEW_OWN"
+            "DEBT_VIEW_ALL", "DEBT_MANAGE", "DEBT_UPDATE", "DEBT_VIEW_OWN"
     );
 
     private static final Set<String> MANAGER_PERMISSIONS = Set.of(
@@ -361,7 +362,7 @@ public class DataInitializer implements ApplicationRunner {
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
             "FILE_UPLOAD",
             "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE",
-            "DEBT_VIEW_ALL", "DEBT_MANAGE", "DEBT_VIEW_OWN"
+            "DEBT_VIEW_ALL", "DEBT_MANAGE", "DEBT_UPDATE", "DEBT_VIEW_OWN"
     );
 
     private static final Set<String> CUSTOMER_PERMISSIONS = Set.of(

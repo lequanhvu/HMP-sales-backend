@@ -2,6 +2,8 @@ package com.hmp.sales.feature.product.service.impl;
 
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.util.AuditValueUtils;
+import com.hmp.sales.feature.product.dto.FeaturedProductAuditSnapshot;
 import com.hmp.sales.feature.product.dto.FeaturedProductCreateRequest;
 import com.hmp.sales.feature.product.dto.FeaturedProductResponse;
 import com.hmp.sales.feature.product.dto.FeaturedProductUpdateRequest;
@@ -145,9 +147,12 @@ public class FeaturedProductServiceImpl implements FeaturedProductService {
         FeaturedProduct saved = featuredProductRepository.save(featuredProduct);
 
         if (eventPublisher != null && actorId != null) {
-            eventPublisher.publishEvent(SystemAuditEvent.of(
+            FeaturedProductAuditSnapshot newSnapshot = FeaturedProductAuditSnapshot.fromEntity(saved);
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
                     actorId, "FEATURED_PRODUCT_ADDED", "FEATURED_PRODUCT", saved.getId(),
-                    "Thêm sản phẩm ID=" + product.getId() + " (" + product.getProductName() + ") vào danh sách nổi bật"));
+                    "Thêm sản phẩm ID=" + product.getId() + " (" + product.getProductName() + ") vào danh sách nổi bật",
+                    null,
+                    AuditValueUtils.toJson(newSnapshot)));
         }
 
         log.info("[FeaturedProductService] Đã thêm sản phẩm ID={} vào danh sách nổi bật (featured_id={})", product.getId(), saved.getId());
@@ -160,6 +165,7 @@ public class FeaturedProductServiceImpl implements FeaturedProductService {
     public FeaturedProductResponse updateFeaturedProduct(Long id, FeaturedProductUpdateRequest request, Long actorId) {
         FeaturedProduct fp = featuredProductRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm nổi bật với ID: " + id));
+        FeaturedProductAuditSnapshot oldSnapshot = FeaturedProductAuditSnapshot.fromEntity(fp);
 
         if (request.displayOrder() != null) {
             fp.setDisplayOrder(request.displayOrder());
@@ -171,9 +177,12 @@ public class FeaturedProductServiceImpl implements FeaturedProductService {
         FeaturedProduct updated = featuredProductRepository.save(fp);
 
         if (eventPublisher != null && actorId != null) {
-            eventPublisher.publishEvent(SystemAuditEvent.of(
+            FeaturedProductAuditSnapshot newSnapshot = FeaturedProductAuditSnapshot.fromEntity(updated);
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
                     actorId, "FEATURED_PRODUCT_UPDATED", "FEATURED_PRODUCT", updated.getId(),
-                    "Cập nhật sản phẩm nổi bật ID=" + id));
+                    "Cập nhật sản phẩm nổi bật ID=" + id,
+                    AuditValueUtils.toJson(oldSnapshot),
+                    AuditValueUtils.toJson(newSnapshot)));
         }
 
         log.info("[FeaturedProductService] Đã cập nhật sản phẩm nổi bật ID={}", id);
@@ -186,14 +195,17 @@ public class FeaturedProductServiceImpl implements FeaturedProductService {
     public void deleteFeaturedProduct(Long id, Long actorId) {
         FeaturedProduct fp = featuredProductRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm nổi bật với ID: " + id));
+        FeaturedProductAuditSnapshot oldSnapshot = FeaturedProductAuditSnapshot.fromEntity(fp);
 
         fp.setIsDeleted(true);
         featuredProductRepository.save(fp);
 
         if (eventPublisher != null && actorId != null) {
-            eventPublisher.publishEvent(SystemAuditEvent.of(
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
                     actorId, "FEATURED_PRODUCT_DELETED", "FEATURED_PRODUCT", id,
-                    "Xóa sản phẩm nổi bật ID=" + id));
+                    "Xóa sản phẩm nổi bật ID=" + id,
+                    AuditValueUtils.toJson(oldSnapshot),
+                    null));
         }
 
         log.info("[FeaturedProductService] Đã xóa mềm sản phẩm nổi bật ID={}", id);

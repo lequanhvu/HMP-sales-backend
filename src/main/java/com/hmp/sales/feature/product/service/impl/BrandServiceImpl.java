@@ -114,8 +114,10 @@ public class BrandServiceImpl implements BrandService {
         log.info("[BrandService] Tạo thương hiệu: {} (ID={})", brand.getBrandName(), brand.getId());
         publishSearchInvalidation(brand.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "BRAND_CREATED", "BRAND", brand.getId(),
-                "Tạo thương hiệu: " + brand.getBrandName()));
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "BRAND_CREATED", "BRAND", brand.getId(),
+                "Tạo thương hiệu: " + brand.getBrandName(),
+                null,
+                AuditValueUtils.toJson(Map.of("brandName", brand.getBrandName(), "status", brand.getStatus().name()))));
         return BrandResponse.fromEntity(brand);
     }
 
@@ -183,13 +185,16 @@ public class BrandServiceImpl implements BrandService {
             throw new BusinessRuleException("Không thể xóa thương hiệu vì còn sản phẩm đang liên kết.");
         }
         String originalName = brand.getBrandName();
+        String oldStatus = brand.getStatus() != null ? brand.getStatus().name() : "ACTIVE";
         brand.setBrandName(MasterDataUtils.appendDeletedUuid(originalName, 150));
         brand.setIsDeleted(true);
         brandRepository.save(brand);
         publishSearchInvalidation(brandId, SearchIndexInvalidationEvent.Operation.DELETE);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "BRAND_DELETED", "BRAND", brandId,
-                "Xóa mềm thương hiệu: " + originalName));
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "BRAND_DELETED", "BRAND", brandId,
+                "Xóa mềm thương hiệu: " + originalName,
+                AuditValueUtils.toJson(Map.of("brandName", originalName, "status", oldStatus)),
+                null));
         log.info("[BrandService] Xóa mềm thương hiệu ID={}", brandId);
     }
 

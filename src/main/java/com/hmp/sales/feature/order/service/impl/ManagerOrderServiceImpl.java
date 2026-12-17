@@ -15,6 +15,8 @@ import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.OrderItemPriceRequest;
 import com.hmp.sales.feature.order.dto.OrderItemResponse;
+import com.hmp.sales.feature.order.dto.OrderPriceAuditSnapshot;
+import com.hmp.sales.feature.order.dto.OrderStatusAuditSnapshot;
 import com.hmp.sales.feature.order.dto.OrderStatusHistoryResponse;
 import com.hmp.sales.feature.order.dto.UpdateOrderStatusRequest;
 import com.hmp.sales.feature.order.entity.Order;
@@ -160,8 +162,6 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
     public OrderDetailResponse calculateOrderPrice(Long managerId, Long orderId, CalculateOrderRequest request) {
         Order order = orderRepository.findByIdAndIsDeletedFalse(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng ID: " + orderId));
-        Long oldTotal = order.getTotalAmount();
-        Long oldDiscount = order.getDiscountAmount();
 
         if (order.getStatus() == OrderStatus.COMPLETED || order.getStatus() == OrderStatus.CANCELLED) {
             throw new InvalidOrderStateException("Không thể tính giá đơn hàng đang ở trạng thái '" + order.getStatus() + "'.");
@@ -174,6 +174,8 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
         if (items.isEmpty()) {
             throw new BusinessRuleException("Đơn hàng không có sản phẩm nào để tính giá.");
         }
+
+        OrderPriceAuditSnapshot oldPriceSnapshot = OrderPriceAuditSnapshot.from(order, items);
 
         // Tạo map ghi đè đơn giá và giảm giá theo orderItemId (nếu request truyền vào)
         Map<Long, OrderItemPriceRequest> priceOverrides = Collections.emptyMap();
@@ -283,11 +285,12 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
 
         // LƯU Ý: Thao tác tính giá KHÔNG tự động chuyển trạng thái đơn (giữ nguyên trạng thái hiện tại)
         Order savedOrder = orderRepository.save(order);
+        OrderPriceAuditSnapshot newPriceSnapshot = OrderPriceAuditSnapshot.from(savedOrder, items);
         eventPublisher.publishEvent(SystemAuditEvent.withChange(
                 managerId, "ORDER_PRICE_CALCULATED", "ORDER", orderId,
                 "Quản lý tính giá đơn hàng #" + orderId + " (Tổng tiền: " + totalAmount + ", Giảm giá: " + orderDiscount + ")",
-                AuditValueUtils.toJson(Map.of("totalAmount", oldTotal != null ? oldTotal : 0L, "discountAmount", oldDiscount != null ? oldDiscount : 0L)),
-                AuditValueUtils.toJson(Map.of("totalAmount", totalAmount, "discountAmount", orderDiscount))));
+                AuditValueUtils.toJson(oldPriceSnapshot),
+                AuditValueUtils.toJson(newPriceSnapshot)));
         log.info("[Order] Quản lý ID={} đã tính giá cho đơn hàng ID={}: Tạm tính={}, Giảm giá đơn={}, Tổng thanh toán={}",
                 managerId, orderId, subtotalAmount, orderDiscount, totalAmount);
 
@@ -338,9 +341,11 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
                 managerId
         ));
 
-        eventPublisher.publishEvent(SystemAuditEvent.of(
+        eventPublisher.publishEvent(SystemAuditEvent.withChange(
                 managerId, "ORDER_CONFIRMED", "ORDER", orderId,
-                "Quản lý xác nhận đơn hàng #" + orderId));
+                "Quản lý xác nhận đơn hàng #" + orderId,
+                AuditValueUtils.toJson(new OrderStatusAuditSnapshot(fromStatus.name(), null)),
+                AuditValueUtils.toJson(new OrderStatusAuditSnapshot(OrderStatus.CONFIRMED.name(), "Quản lý xác nhận giá đơn hàng"))));
 
         log.info("[Order] Quản lý ID={} đã xác nhận đơn hàng ID={}", managerId, orderId);
 
@@ -398,8 +403,8 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
         eventPublisher.publishEvent(SystemAuditEvent.withChange(
                 managerId, "ORDER_STATUS_UPDATED", "ORDER", orderId,
                 "Quản lý chuyển trạng thái đơn hàng #" + orderId + " từ " + fromStatus + " sang " + toStatus,
-                AuditValueUtils.toJson(Map.of("status", fromStatus.name())),
-                AuditValueUtils.toJson(Map.of("status", toStatus.name()))));
+                AuditValueUtils.toJson(new OrderStatusAuditSnapshot(fromStatus.name(), null)),
+                AuditValueUtils.toJson(new OrderStatusAuditSnapshot(toStatus.name(), reason))));
 
         log.info("[Order] Quản lý ID={} cập nhật trạng thái đơn hàng ID={} từ {} sang {}", managerId, orderId, fromStatus, toStatus);
 
@@ -459,8 +464,8 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
         eventPublisher.publishEvent(SystemAuditEvent.withChange(
                 managerId, "ORDER_CANCELLED_BY_STAFF", "ORDER", orderId,
                 "Quản lý hủy đơn hàng #" + orderId,
-                AuditValueUtils.toJson(Map.of("status", fromStatus.name())),
-                AuditValueUtils.toJson(Map.of("status", OrderStatus.CANCELLED.name()))));
+                AuditValueUtils.toJson(new OrderStatusAuditSnapshot(fromStatus.name(), null)),
+                AuditValueUtils.toJson(new OrderStatusAuditSnapshot(OrderStatus.CANCELLED.name(), cancellationReason))));
 
         log.info("[Order] Quản lý ID={} đã hủy đơn hàng ID={}", managerId, orderId);
 
@@ -527,8 +532,8 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
         eventPublisher.publishEvent(SystemAuditEvent.withChange(
                 managerId, "ORDER_CANCEL_UNDONE_BY_STAFF", "ORDER", orderId,
                 "Quản lý hoàn tác hủy đơn hàng #" + orderId + ", khôi phục về " + previousStatus,
-                AuditValueUtils.toJson(Map.of("status", OrderStatus.CANCELLED.name())),
-                AuditValueUtils.toJson(Map.of("status", previousStatus.name()))));
+                AuditValueUtils.toJson(new OrderStatusAuditSnapshot(OrderStatus.CANCELLED.name(), null)),
+                AuditValueUtils.toJson(new OrderStatusAuditSnapshot(previousStatus.name(), "Quản lý hoàn tác hủy đơn hàng"))));
 
         log.info("[Order] Quản lý ID={} hoàn tác hủy thành công đơn hàng ID={}, khôi phục về trạng thái {}",
                 managerId, orderId, previousStatus);

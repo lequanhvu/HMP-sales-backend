@@ -1,11 +1,14 @@
 package com.hmp.sales.common.util;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -35,24 +38,39 @@ public final class AuditValueUtils {
     }
 
     /**
-     * Dựng chuỗi JSON từ các cặp khóa-giá trị, giữ nguyên thứ tự chèn.
-     * Bỏ qua giá trị {@code null} và mọi khóa chứa từ khóa nhạy cảm.
+     * Dựng chuỗi JSON từ đối tượng DTO/Record hoặc {@link Map}, giữ nguyên thứ tự trường/khóa.
+     * Tự động bỏ qua giá trị {@code null} và lọc đệ quy mọi khóa chứa từ khóa nhạy cảm.
      *
-     * @param fields các trường cần ghi (khóa → giá trị)
-     * @return chuỗi JSON chuẩn dạng {@code {"k":"v"}}; {@code "{}"} nếu không còn trường hợp lệ
+     * @param source đối tượng DTO, Record hoặc {@link Map} cần serialize
+     * @return chuỗi JSON chuẩn dạng {@code {"k":"v"}}; {@code "{}"} nếu đầu vào {@code null} hoặc không còn trường hợp lệ
      */
-    public static String toJson(Map<String, ?> fields) {
-        if (fields == null || fields.isEmpty()) {
+    public static String toJson(Object source) {
+        if (source == null) {
             return "{}";
         }
 
-        Map<String, Object> sanitized = new LinkedHashMap<>();
-        for (Map.Entry<String, ?> entry : fields.entrySet()) {
-            if (entry.getKey() != null && entry.getValue() != null && !isForbiddenKey(entry.getKey())) {
-                sanitized.put(entry.getKey(), entry.getValue());
+        Map<String, Object> rawMap;
+        if (source instanceof Map<?, ?> map) {
+            if (map.isEmpty()) {
+                return "{}";
+            }
+            rawMap = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() != null) {
+                    rawMap.put(String.valueOf(entry.getKey()), entry.getValue());
+                }
+            }
+        } else {
+            try {
+                rawMap = OBJECT_MAPPER.convertValue(source, new TypeReference<LinkedHashMap<String, Object>>() {
+                });
+            } catch (IllegalArgumentException e) {
+                log.warn("[AuditValueUtils] Lỗi khi chuyển đổi DTO sang Map: {}", e.getMessage());
+                return "{}";
             }
         }
 
+        Map<String, Object> sanitized = sanitizeMap(rawMap);
         if (sanitized.isEmpty()) {
             return "{}";
         }
@@ -63,6 +81,43 @@ public final class AuditValueUtils {
             log.warn("[AuditValueUtils] Lỗi khi serialize JSON: {}", e.getMessage());
             return "{}";
         }
+    }
+
+    private static Map<String, Object> sanitizeMap(Map<?, ?> source) {
+        Map<String, Object> sanitized = new LinkedHashMap<>();
+        if (source == null || source.isEmpty()) {
+            return sanitized;
+        }
+        for (Map.Entry<?, ?> entry : source.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null) {
+                continue;
+            }
+            String key = String.valueOf(entry.getKey());
+            if (isForbiddenKey(key)) {
+                continue;
+            }
+            Object sanitizedValue = sanitizeValue(entry.getValue());
+            if (sanitizedValue != null) {
+                sanitized.put(key, sanitizedValue);
+            }
+        }
+        return sanitized;
+    }
+
+    private static Object sanitizeValue(Object value) {
+        if (value instanceof Map<?, ?> nestedMap) {
+            return sanitizeMap(nestedMap);
+        }
+        if (value instanceof Iterable<?> iterable) {
+            List<Object> sanitizedList = new ArrayList<>();
+            for (Object item : iterable) {
+                if (item != null) {
+                    sanitizedList.add(sanitizeValue(item));
+                }
+            }
+            return sanitizedList;
+        }
+        return value;
     }
 
     /**

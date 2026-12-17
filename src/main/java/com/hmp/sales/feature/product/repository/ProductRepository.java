@@ -114,6 +114,14 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     Page<Product> findByCategoryIdInAndIsDeletedFalse(List<Long> categoryIds, Pageable pageable);
 
     /**
+     * Lấy danh sách tất cả sản phẩm (không phân trang) thuộc tập danh mục chưa bị xóa mềm.
+     *
+     * @param categoryIds danh sách ID danh mục
+     * @return danh sách sản phẩm thuộc tập danh mục
+     */
+    List<Product> findByCategoryIdInAndIsDeletedFalse(List<Long> categoryIds);
+
+    /**
      * Lấy danh sách ID sản phẩm nằm trong cây danh mục (bao gồm cả danh mục con) chưa bị xóa.
      *
      * @param categoryIds danh sách ID danh mục cần kiểm tra

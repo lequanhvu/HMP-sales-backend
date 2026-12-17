@@ -86,8 +86,10 @@ public class UnitServiceImpl implements UnitService {
         unit = unitRepository.save(unit);
         log.info("[UnitService] Tạo đơn vị tính: {} (ID={})", unit.getUnitName(), unit.getId());
         Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "UNIT_CREATED", "UNIT", unit.getId(),
-                "Tạo đơn vị tính: " + unit.getUnitName()));
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "UNIT_CREATED", "UNIT", unit.getId(),
+                "Tạo đơn vị tính: " + unit.getUnitName(),
+                null,
+                AuditValueUtils.toJson(Map.of("unitName", unit.getUnitName(), "status", unit.getStatus().name()))));
         return UnitResponse.fromEntity(unit);
     }
 
@@ -152,12 +154,15 @@ public class UnitServiceImpl implements UnitService {
             throw new BusinessRuleException("Không thể xóa đơn vị tính vì còn bảng giá sản phẩm đang liên kết.");
         }
         String originalName = unit.getUnitName();
+        String oldStatus = unit.getStatus() != null ? unit.getStatus().name() : "ACTIVE";
         unit.setUnitName(MasterDataUtils.appendDeletedUuid(originalName, 50));
         unit.setIsDeleted(true);
         unitRepository.save(unit);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "UNIT_DELETED", "UNIT", unitId,
-                "Xóa mềm đơn vị tính: " + originalName));
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "UNIT_DELETED", "UNIT", unitId,
+                "Xóa mềm đơn vị tính: " + originalName,
+                AuditValueUtils.toJson(Map.of("unitName", originalName, "status", oldStatus)),
+                null));
         log.info("[UnitService] Xóa mềm đơn vị tính ID={}", unitId);
     }
 

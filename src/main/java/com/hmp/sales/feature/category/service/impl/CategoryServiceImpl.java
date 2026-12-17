@@ -169,8 +169,11 @@ public class CategoryServiceImpl implements CategoryService {
         category = categoryRepository.save(category);
         log.info("[CategoryService] Tạo danh mục gốc: {} (ID={})", category.getCategoryName(), category.getId());
         publishSearchInvalidation(category.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
-        publishAuditEvent(SystemAuditEvent.of(managerId, "CATEGORY_CREATED", "CATEGORY", category.getId(),
-                "Tạo danh mục gốc: " + category.getCategoryName()));
+        CategoryAuditSnapshot createdSnapshot = CategoryAuditSnapshot.fromEntity(category);
+        publishAuditEvent(SystemAuditEvent.withChange(managerId, "CATEGORY_CREATED", "CATEGORY", category.getId(),
+                "Tạo danh mục gốc: " + category.getCategoryName(),
+                null,
+                AuditValueUtils.toJson(createdSnapshot)));
         return CategoryResponse.fromEntity(category);
     }
 
@@ -197,8 +200,11 @@ public class CategoryServiceImpl implements CategoryService {
         category = categoryRepository.save(category);
         log.info("[CategoryService] Tạo danh mục con '{}' (ID={}) trong cha ID={}", category.getCategoryName(), category.getId(), parentId);
         publishSearchInvalidation(category.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
-        publishAuditEvent(SystemAuditEvent.of(managerId, "CATEGORY_CREATED", "CATEGORY", category.getId(),
-                "Tạo danh mục con '" + category.getCategoryName() + "' thuộc danh mục cha '" + category.getParentCategory().getCategoryName() + "'"));
+        CategoryAuditSnapshot createdSnapshot = CategoryAuditSnapshot.fromEntity(category);
+        publishAuditEvent(SystemAuditEvent.withChange(managerId, "CATEGORY_CREATED", "CATEGORY", category.getId(),
+                "Tạo danh mục con '" + category.getCategoryName() + "' thuộc danh mục cha '" + category.getParentCategory().getCategoryName() + "'",
+                null,
+                AuditValueUtils.toJson(createdSnapshot)));
         return CategoryResponse.fromEntity(category);
     }
 
@@ -207,7 +213,7 @@ public class CategoryServiceImpl implements CategoryService {
     @Transactional
     public CategoryResponse updateCategory(Long categoryId, CategoryUpdateRequest request) {
         Category category = findActiveCategory(categoryId);
-        String oldName = category.getCategoryName();
+        CategoryAuditSnapshot oldSnapshot = CategoryAuditSnapshot.fromEntity(category);
 
         if (request.categoryName() != null && !request.categoryName().isBlank()) {
             String newName = request.categoryName().trim();
@@ -227,12 +233,13 @@ public class CategoryServiceImpl implements CategoryService {
         }
 
         category = categoryRepository.save(category);
+        CategoryAuditSnapshot newSnapshot = CategoryAuditSnapshot.fromEntity(category);
         publishSearchInvalidation(category.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
         Long actorId = SecurityUtils.extractCurrentUserId();
         publishAuditEvent(SystemAuditEvent.withChange(actorId, "CATEGORY_UPDATED", "CATEGORY", category.getId(),
                 "Cập nhật danh mục: " + category.getCategoryName(),
-                AuditValueUtils.toJson(Map.of("categoryName", oldName)),
-                AuditValueUtils.toJson(Map.of("categoryName", category.getCategoryName()))));
+                AuditValueUtils.toJson(oldSnapshot),
+                AuditValueUtils.toJson(newSnapshot)));
         return CategoryResponse.fromEntity(category);
     }
 
@@ -264,12 +271,16 @@ public class CategoryServiceImpl implements CategoryService {
         Long actorId = SecurityUtils.extractCurrentUserId();
 
         if (!hasChildren) {
+            CategoryTreeAuditSnapshot oldTree = CategoryTreeAuditSnapshot.buildTree(
+                    category, List.of(category), List.of(), null, null);
             // Rỗng → xóa mềm ngay
             category.setIsDeleted(true);
             categoryRepository.save(category);
             publishSearchInvalidation(categoryId, SearchIndexInvalidationEvent.Operation.DELETE);
-            publishAuditEvent(SystemAuditEvent.of(actorId, "CATEGORY_DELETED", "CATEGORY", categoryId,
-                    "Xóa mềm danh mục rỗng: " + category.getCategoryName()));
+            publishAuditEvent(SystemAuditEvent.withChange(actorId, "CATEGORY_DELETED", "CATEGORY", categoryId,
+                    "Xóa mềm danh mục rỗng: " + category.getCategoryName(),
+                    AuditValueUtils.toJson(oldTree),
+                    null));
             log.info("[CategoryService] Xóa mềm danh mục rỗng ID={}", categoryId);
             return;
         }
@@ -291,6 +302,11 @@ public class CategoryServiceImpl implements CategoryService {
                     "Không thể xóa danh mục vì có sản phẩm đang nằm trong đơn hàng chưa hoàn thành.");
         }
 
+        List<Category> subtreeCategories = categoryRepository.findAllById(allDescendantIds);
+        List<Product> subtreeProducts = productRepository.findByCategoryIdInAndIsDeletedFalse(allDescendantIds);
+        CategoryTreeAuditSnapshot oldTree = CategoryTreeAuditSnapshot.buildTree(
+                category, subtreeCategories, subtreeProducts, null, null);
+
         // Cascade soft-delete toàn bộ cây con
         categoryRepository.softDeleteByIds(allDescendantIds);
         if (!productIds.isEmpty()) {
@@ -308,9 +324,11 @@ public class CategoryServiceImpl implements CategoryService {
                 }
             }
         }
-        publishAuditEvent(SystemAuditEvent.of(actorId, "CATEGORY_DELETED", "CATEGORY", categoryId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "CATEGORY_DELETED", "CATEGORY", categoryId,
                 "Cascade soft-delete danh mục '" + category.getCategoryName() + "' (force=true, "
-                        + childCategoryCount + " danh mục con, " + productCount + " sản phẩm)"));
+                        + childCategoryCount + " danh mục con, " + productCount + " sản phẩm)",
+                AuditValueUtils.toJson(oldTree),
+                null));
         log.info("[CategoryService] Cascade soft-delete danh mục ID={} và {} danh mục con, {} sản phẩm",
                 categoryId, childCategoryCount, productCount);
     }
@@ -411,6 +429,14 @@ public class CategoryServiceImpl implements CategoryService {
                     "Không thể khóa danh mục vì có sản phẩm đang nằm trong đơn hàng chưa hoàn thành.");
         }
 
+        List<Category> subtreeCategories = categoryRepository.findAllById(allDescendantIds);
+        List<Product> subtreeProducts = productRepository.findByCategoryIdInAndIsDeletedFalse(allDescendantIds);
+        CategoryTreeAuditSnapshot oldTree = CategoryTreeAuditSnapshot.buildTree(
+                category, subtreeCategories, subtreeProducts, null, null);
+        CategoryTreeAuditSnapshot newTree = CategoryTreeAuditSnapshot.buildTree(
+                category, subtreeCategories, subtreeProducts,
+                CategoryStatus.LOCKED.name(), ProductStatus.INACTIVE.name());
+
         // Cascade khóa toàn bộ cây con: danh mục con thành LOCKED, sản phẩm thành INACTIVE
         categoryRepository.updateStatusByIds(allDescendantIds, CategoryStatus.LOCKED);
         if (!productIds.isEmpty()) {
@@ -431,9 +457,11 @@ public class CategoryServiceImpl implements CategoryService {
             }
         }
 
-        publishAuditEvent(SystemAuditEvent.of(actorId, "CATEGORY_LOCKED", "CATEGORY", categoryId,
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "CATEGORY_LOCKED", "CATEGORY", categoryId,
                 "Cascade khóa danh mục '" + category.getCategoryName() + "' (force=true, "
-                        + childCategoryCount + " danh mục con, " + productCount + " sản phẩm)"));
+                        + childCategoryCount + " danh mục con, " + productCount + " sản phẩm)",
+                AuditValueUtils.toJson(oldTree),
+                AuditValueUtils.toJson(newTree)));
         log.info("[CategoryService] Cascade khóa danh mục ID={} và {} danh mục con, {} sản phẩm",
                 categoryId, childCategoryCount, productCount);
 

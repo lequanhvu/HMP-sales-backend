@@ -7,6 +7,7 @@ import com.hmp.sales.common.util.SecurityUtils;
 import com.hmp.sales.common.util.VietnameseStringUtils;
 import com.hmp.sales.feature.file.dto.FileUploadResponse;
 import com.hmp.sales.feature.file.service.FileStorageService;
+import com.hmp.sales.feature.product.dto.ColorAuditSnapshot;
 import com.hmp.sales.feature.product.dto.ColorRequest;
 import com.hmp.sales.feature.product.dto.ColorResponse;
 import com.hmp.sales.feature.product.dto.ColorUploadRequest;
@@ -107,8 +108,10 @@ public class ColorServiceImpl implements ColorService {
         color = colorRepository.save(color);
         log.info("[ColorService] Tạo màu sắc: {} (ID={})", color.getColorName(), color.getId());
         Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "COLOR_CREATED", "COLOR", color.getId(),
-                "Tạo màu sắc: " + color.getColorName()));
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "COLOR_CREATED", "COLOR", color.getId(),
+                "Tạo màu sắc: " + color.getColorName(),
+                null,
+                AuditValueUtils.toJson(ColorAuditSnapshot.fromEntity(color))));
         return ColorResponse.fromEntity(color);
     }
 
@@ -150,7 +153,7 @@ public class ColorServiceImpl implements ColorService {
     @Transactional
     public ColorResponse updateColor(Long colorId, ColorRequest request) {
         Color color = findActiveColor(colorId);
-        String oldName = color.getColorName();
+        ColorAuditSnapshot oldSnapshot = ColorAuditSnapshot.fromEntity(color);
         if (colorRepository.existsByColorNameAndIsDeletedFalseAndIdNot(request.colorName(), colorId)) {
             throw new BusinessRuleException("Tên màu sắc '" + request.colorName() + "' đã tồn tại.");
         }
@@ -162,8 +165,8 @@ public class ColorServiceImpl implements ColorService {
         Long actorId = SecurityUtils.extractCurrentUserId();
         publishAuditEvent(SystemAuditEvent.withChange(actorId, "COLOR_UPDATED", "COLOR", colorId,
                 "Cập nhật màu sắc: " + saved.getColorName(),
-                AuditValueUtils.toJson(Map.of("colorName", oldName)),
-                AuditValueUtils.toJson(Map.of("colorName", saved.getColorName()))));
+                AuditValueUtils.toJson(oldSnapshot),
+                AuditValueUtils.toJson(ColorAuditSnapshot.fromEntity(saved))));
         return ColorResponse.fromEntity(saved);
     }
 
@@ -241,13 +244,16 @@ public class ColorServiceImpl implements ColorService {
         if (colorRepository.hasActiveVariants(colorId)) {
             throw new BusinessRuleException("Không thể xóa màu sắc vì còn biến thể sản phẩm đang liên kết.");
         }
+        ColorAuditSnapshot oldSnapshot = ColorAuditSnapshot.fromEntity(color);
         String originalName = color.getColorName();
         color.setColorName(MasterDataUtils.appendDeletedUuid(originalName, 100));
         color.setIsDeleted(true);
         colorRepository.save(color);
         Long actorId = SecurityUtils.extractCurrentUserId();
-        publishAuditEvent(SystemAuditEvent.of(actorId, "COLOR_DELETED", "COLOR", colorId,
-                "Xóa mềm màu sắc: " + originalName));
+        publishAuditEvent(SystemAuditEvent.withChange(actorId, "COLOR_DELETED", "COLOR", colorId,
+                "Xóa mềm màu sắc: " + originalName,
+                AuditValueUtils.toJson(oldSnapshot),
+                null));
         log.info("[ColorService] Xóa mềm màu sắc ID={}", colorId);
     }
 

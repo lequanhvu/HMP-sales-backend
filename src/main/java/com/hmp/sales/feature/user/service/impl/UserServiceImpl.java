@@ -3,12 +3,14 @@ package com.hmp.sales.feature.user.service.impl;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.response.PageResponse;
+import com.hmp.sales.common.util.AuditValueUtils;
 import com.hmp.sales.common.util.VietnameseStringUtils;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.entity.Order;
 import com.hmp.sales.feature.order.repository.OrderRepository;
 import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.dto.CreateManagerRequest;
+import com.hmp.sales.feature.user.dto.UserAuditSnapshot;
 import com.hmp.sales.feature.user.dto.UserProfileResponse;
 import com.hmp.sales.feature.user.dto.UserSearchRequest;
 import com.hmp.sales.feature.user.dto.UserStatusResponse;
@@ -188,10 +190,13 @@ public class UserServiceImpl implements UserService {
             throw new BusinessRuleException("Tài khoản đã ở trạng thái khóa.");
         }
 
+        UserAuditSnapshot oldSnapshot = UserAuditSnapshot.fromEntity(user);
         user.setStatus(UserStatus.LOCKED);
         userRepository.save(user);
 
-        publishAuditEvent(actorId, "USER_LOCKED", userId, "Admin khóa tài khoản: " + user.getEmail());
+        UserAuditSnapshot newSnapshot = UserAuditSnapshot.fromEntity(user);
+        publishAuditEventWithChange(actorId, "USER_LOCKED", userId,
+                "Admin khóa tài khoản: " + user.getEmail(), oldSnapshot, newSnapshot);
         publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return new UserStatusResponse(userId, UserStatus.LOCKED);
@@ -213,10 +218,13 @@ public class UserServiceImpl implements UserService {
             throw new BusinessRuleException("Tài khoản đang ở trạng thái hoạt động, không cần mở khóa.");
         }
 
+        UserAuditSnapshot oldSnapshot = UserAuditSnapshot.fromEntity(user);
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
 
-        publishAuditEvent(actorId, "USER_UNLOCKED", userId, "Admin mở khóa tài khoản: " + user.getEmail());
+        UserAuditSnapshot newSnapshot = UserAuditSnapshot.fromEntity(user);
+        publishAuditEventWithChange(actorId, "USER_UNLOCKED", userId,
+                "Admin mở khóa tài khoản: " + user.getEmail(), oldSnapshot, newSnapshot);
         publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return new UserStatusResponse(userId, UserStatus.ACTIVE);
@@ -247,6 +255,7 @@ public class UserServiceImpl implements UserService {
             throw new BusinessRuleException("Admin không thể tự xóa tài khoản của chính mình.");
         }
 
+        UserAuditSnapshot oldSnapshot = UserAuditSnapshot.fromEntity(user);
         String originalEmail = user.getEmail();
         String deleteId = UUID.randomUUID().toString();
         String suffix = "_" + deleteId;
@@ -269,8 +278,9 @@ public class UserServiceImpl implements UserService {
 
         log.info("[AdminUserService] Đã gắn suffix UUID [{}] và xóa mềm user id={}.", deleteId, userId);
 
-        publishAuditEvent(actorId, "USER_SOFT_DELETED", userId,
-                "Admin xóa mềm tài khoản: " + originalEmail + " (UUID: " + deleteId + ")");
+        publishAuditEventWithChange(actorId, "USER_SOFT_DELETED", userId,
+                "Admin xóa mềm tài khoản: " + originalEmail + " (UUID: " + deleteId + ")",
+                oldSnapshot, null);
         publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.DELETE);
     }
 
@@ -306,17 +316,22 @@ public class UserServiceImpl implements UserService {
 
         User saved = userRepository.save(manager);
 
-        publishAuditEvent(actorId, "MANAGER_CREATED", saved.getId(),
-                "Admin tạo tài khoản Manager: " + request.email());
+        UserAuditSnapshot newSnapshot = UserAuditSnapshot.fromEntity(saved);
+        publishAuditEventWithChange(actorId, "MANAGER_CREATED", saved.getId(),
+                "Admin tạo tài khoản Manager: " + request.email(), null, newSnapshot);
         publishUserSearchInvalidation(saved.getId(), SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return UserSummaryResponse.from(saved);
     }
 
-    private void publishAuditEvent(Long actorId, String action, Long targetUserId, String description) {
+    private void publishAuditEventWithChange(Long actorId, String action, Long targetUserId,
+                                             String description, UserAuditSnapshot oldSnapshot,
+                                             UserAuditSnapshot newSnapshot) {
         if (eventPublisher != null) {
-            eventPublisher.publishEvent(SystemAuditEvent.of(
-                    actorId, action, ENTITY_TYPE_USER, targetUserId, description));
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    actorId, action, ENTITY_TYPE_USER, targetUserId, description,
+                    oldSnapshot != null ? AuditValueUtils.toJson(oldSnapshot) : null,
+                    newSnapshot != null ? AuditValueUtils.toJson(newSnapshot) : null));
         }
     }
 

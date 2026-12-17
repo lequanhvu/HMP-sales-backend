@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -132,6 +133,25 @@ class ManagerDebtControllerTest {
                         .param("note", "Chuyển khoản")
                         .principal(authentication))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.debtId").value(1));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/manager/debts/{debtId} - Chỉnh sửa công nợ trả về 200")
+    void updateDebt_success_returns200() throws Exception {
+        when(debtService.updateDebt(eq(2L), eq(1L), any())).thenReturn(sampleDetail);
+
+        mockMvc.perform(patch("/api/v1/manager/debts/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "originalAmount": 6000000,
+                                  "note": "Điều chỉnh nợ gốc"
+                                }
+                                """)
+                        .principal(authentication))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statusCode").value(200))
                 .andExpect(jsonPath("$.data.debtId").value(1));
     }
 }

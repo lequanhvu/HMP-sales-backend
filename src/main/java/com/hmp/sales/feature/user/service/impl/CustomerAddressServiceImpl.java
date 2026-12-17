@@ -1,6 +1,9 @@
 package com.hmp.sales.feature.user.service.impl;
 
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.util.AuditValueUtils;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
+import com.hmp.sales.feature.user.dto.AddressAuditSnapshot;
 import com.hmp.sales.feature.user.dto.AddressRequest;
 import com.hmp.sales.feature.user.dto.AddressResponse;
 import com.hmp.sales.feature.user.entity.AddressStatus;
@@ -10,6 +13,8 @@ import com.hmp.sales.feature.user.repository.CustomerAddressRepository;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.feature.user.service.CustomerAddressService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,17 +29,30 @@ public class CustomerAddressServiceImpl implements CustomerAddressService {
 
     private final CustomerAddressRepository customerAddressRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
-     * Khởi tạo CustomerAddressServiceImpl với các repository cần thiết.
+     * Khởi tạo CustomerAddressServiceImpl với các phụ thuộc cần thiết.
      *
      * @param customerAddressRepository repository địa chỉ khách hàng
      * @param userRepository            repository người dùng
+     * @param eventPublisher            publisher phát sự kiện nhật ký hệ thống
+     */
+    @Autowired
+    public CustomerAddressServiceImpl(CustomerAddressRepository customerAddressRepository,
+                                      UserRepository userRepository,
+                                      @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
+        this.customerAddressRepository = customerAddressRepository;
+        this.userRepository = userRepository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * Constructor tương thích cho unit test không truyền eventPublisher.
      */
     public CustomerAddressServiceImpl(CustomerAddressRepository customerAddressRepository,
                                       UserRepository userRepository) {
-        this.customerAddressRepository = customerAddressRepository;
-        this.userRepository = userRepository;
+        this(customerAddressRepository, userRepository, null);
     }
 
     @Override
@@ -73,6 +91,13 @@ public class CustomerAddressServiceImpl implements CustomerAddressService {
                 .build();
 
         CustomerAddress saved = customerAddressRepository.save(address);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    userId, "ADDRESS_CREATED", "ADDRESS", saved.getId(),
+                    "Thêm địa chỉ giao nhận hàng mới",
+                    null,
+                    AuditValueUtils.toJson(AddressAuditSnapshot.fromEntity(saved))));
+        }
         log.info("[CustomerAddressService] Đã thêm địa chỉ ID: {} cho khách hàng ID: {}", saved.getId(), userId);
         return AddressResponse.fromEntity(saved);
     }
@@ -81,6 +106,7 @@ public class CustomerAddressServiceImpl implements CustomerAddressService {
     @Transactional
     public AddressResponse updateAddress(Long userId, Long addressId, AddressRequest request) {
         CustomerAddress address = findAddress(addressId, userId);
+        AddressAuditSnapshot oldSnapshot = AddressAuditSnapshot.fromEntity(address);
 
         if (Boolean.TRUE.equals(request.isDefault())) {
             customerAddressRepository.resetDefaultAddress(userId);
@@ -109,6 +135,13 @@ public class CustomerAddressServiceImpl implements CustomerAddressService {
         }
 
         CustomerAddress saved = customerAddressRepository.save(address);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    userId, "ADDRESS_UPDATED", "ADDRESS", saved.getId(),
+                    "Cập nhật địa chỉ giao nhận hàng #" + saved.getId(),
+                    AuditValueUtils.toJson(oldSnapshot),
+                    AuditValueUtils.toJson(AddressAuditSnapshot.fromEntity(saved))));
+        }
         log.info("[CustomerAddressService] Đã cập nhật địa chỉ ID: {} cho khách hàng ID: {}", saved.getId(), userId);
         return AddressResponse.fromEntity(saved);
     }
@@ -117,6 +150,7 @@ public class CustomerAddressServiceImpl implements CustomerAddressService {
     @Transactional
     public void deleteAddress(Long userId, Long addressId) {
         CustomerAddress address = findAddress(addressId, userId);
+        AddressAuditSnapshot oldSnapshot = AddressAuditSnapshot.fromEntity(address);
 
         boolean wasDefault = Boolean.TRUE.equals(address.getIsDefault());
 
@@ -124,6 +158,14 @@ public class CustomerAddressServiceImpl implements CustomerAddressService {
         address.setStatus(AddressStatus.INACTIVE);
         address.setIsDefault(false);
         customerAddressRepository.save(address);
+
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    userId, "ADDRESS_DELETED", "ADDRESS", addressId,
+                    "Xóa mềm địa chỉ giao nhận hàng #" + addressId,
+                    AuditValueUtils.toJson(oldSnapshot),
+                    null));
+        }
 
         if (wasDefault) {
             customerAddressRepository.findFirstByCustomerIdAndIsDeletedFalseOrderByCreatedAtDesc(userId)
