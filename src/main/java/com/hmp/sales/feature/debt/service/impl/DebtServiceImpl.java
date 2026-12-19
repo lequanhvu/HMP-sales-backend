@@ -13,7 +13,7 @@ import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
 import com.hmp.sales.feature.debt.dto.DebtPaymentResponse;
 import com.hmp.sales.feature.debt.dto.DebtSummaryResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
-import com.hmp.sales.feature.debt.dto.UpdateDebtRequest;
+import com.hmp.sales.feature.debt.dto.UpdateDebtPaymentRequest;
 import com.hmp.sales.feature.debt.entity.CustomerDebt;
 import com.hmp.sales.feature.debt.entity.DebtPayment;
 import com.hmp.sales.feature.debt.repository.CustomerDebtRepository;
@@ -289,26 +289,61 @@ public class DebtServiceImpl implements DebtService {
      */
     @Override
     @Transactional
-    public DebtDetailResponse updateDebt(Long staffId, Long debtId, UpdateDebtRequest request) {
+    public DebtDetailResponse updatePayment(Long staffId, Long debtId, Long paymentId, UpdateDebtPaymentRequest request) {
         CustomerDebt debt = customerDebtRepository.findByIdAndIsDeletedFalse(debtId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy công nợ ID: " + debtId));
 
-        long newOriginalAmount = request.originalAmount();
-        if (newOriginalAmount <= 0L) {
-            throw new BusinessRuleException("Số tiền nợ gốc phải lớn hơn 0.");
-        }
-        long paidAmount = debt.getPaidAmount() != null ? debt.getPaidAmount() : 0L;
-        if (newOriginalAmount < paidAmount) {
-            throw new BusinessRuleException(
-                    "Số tiền nợ gốc mới (" + newOriginalAmount + ") không được nhỏ hơn số tiền đã thanh toán (" + paidAmount + ").");
+        DebtPayment payment = debtPaymentRepository.findByIdAndDebtIdAndIsDeletedFalse(paymentId, debtId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Không tìm thấy giao dịch thanh toán ID: " + paymentId + " thuộc công nợ #" + debtId));
+
+        long newAmount = request.amount();
+        if (newAmount <= 0L) {
+            throw new BusinessRuleException("Số tiền thanh toán phải lớn hơn 0.");
         }
 
-        DebtAuditSnapshot oldSnapshot = DebtAuditSnapshot.fromEntity(debt);
+        long oldAmount = payment.getAmount() != null ? payment.getAmount() : 0L;
+        long currentPaid = debt.getPaidAmount() != null ? debt.getPaidAmount() : 0L;
+        long updatedPaid = currentPaid - oldAmount + newAmount;
+
+        if (updatedPaid < 0L) {
+            throw new BusinessRuleException("Tổng số tiền đã thanh toán sau điều chỉnh không hợp lệ.");
+        }
+        if (updatedPaid > debt.getOriginalAmount()) {
+            throw new BusinessRuleException(
+                    "Tổng số tiền đã thanh toán (" + updatedPaid + ") vượt quá số tiền nợ gốc (" + debt.getOriginalAmount() + ").");
+        }
+
+        DebtAuditSnapshot oldSnapshot = DebtAuditSnapshot.fromEntity(
+                debt,
+                oldAmount,
+                payment.getPaymentMethod() != null ? payment.getPaymentMethod().name() : null,
+                payment.getNote(),
+                payment.getImageEvidence()
+        );
+
+        payment.setAmount(newAmount);
+        if (request.paymentMethod() != null) {
+            payment.setPaymentMethod(request.paymentMethod());
+        }
+        if (request.note() != null) {
+            payment.setNote(trimToNull(request.note()));
+        }
+
+        List<MultipartFile> uploadedFiles = request.allUploadedFiles();
+        if (!uploadedFiles.isEmpty() || request.imageEvidence() != null) {
+            String resolvedEvidence = resolveEvidenceUrl(uploadedFiles, request.imageEvidence());
+            if (resolvedEvidence != null) {
+                payment.setImageEvidence(resolvedEvidence);
+            }
+        }
+        debtPaymentRepository.save(payment);
+
         Instant now = Instant.now();
-        long updatedRemaining = newOriginalAmount - paidAmount;
+        long updatedRemaining = debt.getOriginalAmount() - updatedPaid;
         boolean completed = updatedRemaining == 0L;
 
-        debt.setOriginalAmount(newOriginalAmount);
+        debt.setPaidAmount(updatedPaid);
         debt.setRemainingAmount(updatedRemaining);
         debt.setIsCompleted(completed);
         debt.setCompleteAt(completed ? (debt.getCompleteAt() != null ? debt.getCompleteAt() : now) : null);
@@ -317,12 +352,17 @@ public class DebtServiceImpl implements DebtService {
         CustomerDebt savedDebt = customerDebtRepository.save(debt);
 
         if (eventPublisher != null) {
-            String note = trimToNull(request.note());
-            DebtAuditSnapshot newSnapshot = DebtAuditSnapshot.fromEntity(savedDebt, null, null, note, null);
+            DebtAuditSnapshot newSnapshot = DebtAuditSnapshot.fromEntity(
+                    savedDebt,
+                    payment.getAmount(),
+                    payment.getPaymentMethod() != null ? payment.getPaymentMethod().name() : null,
+                    payment.getNote(),
+                    payment.getImageEvidence()
+            );
             eventPublisher.publishEvent(SystemAuditEvent.withChange(
-                    staffId, "DEBT_UPDATED", "DEBT", savedDebt.getId(),
-                    "Chỉnh sửa công nợ #" + savedDebt.getId()
-                            + " (Nợ gốc mới: " + newOriginalAmount + " VNĐ, Còn lại: " + updatedRemaining + " VNĐ)",
+                    staffId, "DEBT_PAYMENT_UPDATED", "DEBT", savedDebt.getId(),
+                    "Chỉnh sửa giao dịch thanh toán #" + payment.getId() + " của công nợ #" + savedDebt.getId()
+                            + " (" + oldAmount + " → " + newAmount + " VNĐ, Còn lại: " + updatedRemaining + " VNĐ)",
                     AuditValueUtils.toJson(oldSnapshot),
                     AuditValueUtils.toJson(newSnapshot)));
         }

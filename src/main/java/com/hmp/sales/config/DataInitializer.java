@@ -272,7 +272,7 @@ public class DataInitializer implements ApplicationRunner {
             // --- DEBT module ---
             new Object[]{"DEBT_VIEW_ALL",             "DEBT",     "/api/v1/manager/debts/**",                     "GET",    "Xem toàn bộ công nợ và lịch sử thanh toán khách hàng"},
             new Object[]{"DEBT_MANAGE",               "DEBT",     "/api/v1/manager/debts/**",                     "POST",   "Khởi tạo công nợ và ghi nhận thanh toán của khách hàng"},
-            new Object[]{"DEBT_UPDATE",               "DEBT",     "/api/v1/manager/debts/**",                     "PATCH",  "Chỉnh sửa thông tin công nợ khách hàng"},
+            new Object[]{"DEBT_UPDATE",               "DEBT",     "/api/v1/manager/debts/**",                     "PATCH",  "Chỉnh sửa giao dịch thanh toán công nợ khách hàng"},
             new Object[]{"DEBT_VIEW_OWN",             "DEBT",     "/api/v1/debts/**",                             "GET",    "Khách hàng xem công nợ và lịch sử thanh toán của chính mình"}
     );
 

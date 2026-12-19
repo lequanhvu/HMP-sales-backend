@@ -9,7 +9,7 @@ import com.hmp.sales.feature.debt.dto.CreateDebtRequest;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
 import com.hmp.sales.feature.debt.dto.DebtSummaryResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
-import com.hmp.sales.feature.debt.dto.UpdateDebtRequest;
+import com.hmp.sales.feature.debt.dto.UpdateDebtPaymentRequest;
 import com.hmp.sales.feature.debt.service.DebtService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
@@ -189,21 +189,44 @@ public class ManagerDebtController {
     }
 
     /**
-     * Chỉnh sửa thông tin công nợ (nợ gốc) dành cho Quản lý & Admin.
+     * Chỉnh sửa thông tin một giao dịch thanh toán công nợ từ JSON (dành cho Quản lý & Admin).
      *
      * @param debtId         ID công nợ
-     * @param request        thông tin điều chỉnh công nợ
+     * @param paymentId      ID giao dịch thanh toán
+     * @param request        thông tin thanh toán điều chỉnh
      * @param authentication thông tin nhân viên thực hiện
      * @return chi tiết công nợ sau khi cập nhật
      */
-    @PatchMapping(value = "/debts/{debtId}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiSuccessResponse<DebtDetailResponse>> updateDebt(
+    @PatchMapping(value = "/debts/{debtId}/payments/{paymentId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiSuccessResponse<DebtDetailResponse>> updatePaymentJson(
             @PathVariable Long debtId,
-            @Valid @RequestBody UpdateDebtRequest request,
+            @PathVariable Long paymentId,
+            @Valid @RequestBody UpdateDebtPaymentRequest request,
             Authentication authentication
     ) {
         Long staffId = SecurityUtils.extractUserId(authentication);
-        DebtDetailResponse result = debtService.updateDebt(staffId, debtId, request);
-        return ResponseEntity.ok(ApiSuccessResponse.success("Cập nhật công nợ thành công.", result));
+        DebtDetailResponse result = debtService.updatePayment(staffId, debtId, paymentId, request);
+        return ResponseEntity.ok(ApiSuccessResponse.success("Cập nhật giao dịch thanh toán thành công.", result));
+    }
+
+    /**
+     * Chỉnh sửa thông tin một giao dịch thanh toán công nợ kèm tệp ảnh chứng từ (multipart/form-data).
+     *
+     * @param debtId         ID công nợ
+     * @param paymentId      ID giao dịch thanh toán
+     * @param request        dữ liệu thanh toán điều chỉnh và tệp ảnh chứng từ mới (nếu có)
+     * @param authentication thông tin nhân viên thực hiện
+     * @return chi tiết công nợ sau khi cập nhật
+     */
+    @PatchMapping(value = "/debts/{debtId}/payments/{paymentId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiSuccessResponse<DebtDetailResponse>> updatePaymentMultipart(
+            @PathVariable Long debtId,
+            @PathVariable Long paymentId,
+            @Valid @ModelAttribute UpdateDebtPaymentRequest request,
+            Authentication authentication
+    ) {
+        Long staffId = SecurityUtils.extractUserId(authentication);
+        DebtDetailResponse result = debtService.updatePayment(staffId, debtId, paymentId, request);
+        return ResponseEntity.ok(ApiSuccessResponse.success("Cập nhật giao dịch thanh toán thành công.", result));
     }
 }

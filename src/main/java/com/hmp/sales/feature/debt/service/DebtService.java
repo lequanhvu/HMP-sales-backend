@@ -5,7 +5,7 @@ import com.hmp.sales.feature.debt.dto.CreateDebtRequest;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
 import com.hmp.sales.feature.debt.dto.DebtSummaryResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
-import com.hmp.sales.feature.debt.dto.UpdateDebtRequest;
+import com.hmp.sales.feature.debt.dto.UpdateDebtPaymentRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
@@ -71,14 +71,15 @@ public interface DebtService {
     DebtDetailResponse recordPayment(Long staffId, Long debtId, RecordDebtPaymentRequest request);
 
     /**
-     * Chỉnh sửa số tiền nợ gốc của bản ghi công nợ (dành cho Admin / Manager).
+     * Chỉnh sửa thông tin một giao dịch thanh toán công nợ đã ghi nhận (dành cho Admin / Manager).
      *
-     * @param staffId ID nhân viên thực hiện
-     * @param debtId  ID công nợ
-     * @param request thông tin điều chỉnh công nợ
-     * @return chi tiết công nợ sau khi cập nhật
+     * @param staffId   ID nhân viên thực hiện
+     * @param debtId    ID công nợ
+     * @param paymentId ID giao dịch thanh toán
+     * @param request   thông tin thanh toán điều chỉnh
+     * @return chi tiết công nợ sau khi tính toán lại số tiền đã trả và còn lại
      */
-    DebtDetailResponse updateDebt(Long staffId, Long debtId, UpdateDebtRequest request);
+    DebtDetailResponse updatePayment(Long staffId, Long debtId, Long paymentId, UpdateDebtPaymentRequest request);
 
     /**
      * Khách hàng xem danh sách công nợ của chính mình.

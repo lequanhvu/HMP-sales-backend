@@ -4,7 +4,7 @@ import com.hmp.sales.feature.debt.entity.CustomerDebt;
 
 /**
  * Snapshot DTO lưu trữ trạng thái công nợ khách hàng và thông tin giao dịch thanh toán (nếu có)
- * dùng cho nhật ký hệ thống ({@code DEBT_CREATED}, {@code DEBT_PAYMENT_RECORDED}, {@code DEBT_UPDATED}).
+ * dùng cho nhật ký hệ thống ({@code DEBT_CREATED}, {@code DEBT_PAYMENT_RECORDED}, {@code DEBT_PAYMENT_UPDATED}).
  *
  * @param orderId           ID đơn hàng liên kết
  * @param originalAmount    tổng số tiền nợ gốc (VNĐ)

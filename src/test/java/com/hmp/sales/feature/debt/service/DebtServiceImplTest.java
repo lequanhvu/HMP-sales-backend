@@ -7,7 +7,7 @@ import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.feature.debt.dto.CreateDebtRequest;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
-import com.hmp.sales.feature.debt.dto.UpdateDebtRequest;
+import com.hmp.sales.feature.debt.dto.UpdateDebtPaymentRequest;
 import com.hmp.sales.feature.debt.entity.CustomerDebt;
 import com.hmp.sales.feature.debt.entity.DebtPayment;
 import com.hmp.sales.feature.debt.entity.PaymentMethod;
@@ -317,37 +317,57 @@ class DebtServiceImplTest {
     }
 
     @Test
-    @DisplayName("updateDebt - Cập nhật nợ gốc thành công và ghi SystemAuditEvent với oldValue/newValue")
-    void updateDebt_validRequest_successAndPublishesAudit() {
+    @DisplayName("updatePayment - Chỉnh sửa giao dịch thanh toán thành công, tính lại công nợ và ghi SystemAuditEvent")
+    void updatePayment_validRequest_successAndPublishesAudit() {
+        DebtPayment existingPayment = DebtPayment.builder()
+                .id(10L)
+                .debt(debt)
+                .amount(1_000_000L)
+                .paymentMethod(PaymentMethod.CASH)
+                .note("Thu lần 1")
+                .isDeleted(false)
+                .build();
+
         when(customerDebtRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(debt));
+        when(debtPaymentRepository.findByIdAndDebtIdAndIsDeletedFalse(10L, 1L)).thenReturn(Optional.of(existingPayment));
+        when(debtPaymentRepository.save(any(DebtPayment.class))).thenAnswer(inv -> inv.getArgument(0));
         when(customerDebtRepository.save(any(CustomerDebt.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(debtPaymentRepository.findByDebtIdAndIsDeletedFalseOrderByPaymentDateDescIdDesc(1L)).thenReturn(List.of());
+        when(debtPaymentRepository.findByDebtIdAndIsDeletedFalseOrderByPaymentDateDescIdDesc(1L))
+                .thenReturn(List.of(existingPayment));
 
-        UpdateDebtRequest request = new UpdateDebtRequest(6_000_000L, "Điều chỉnh thêm phụ phí");
-        DebtDetailResponse response = debtService.updateDebt(2L, 1L, request);
+        UpdateDebtPaymentRequest request = new UpdateDebtPaymentRequest(
+                2_000_000L, PaymentMethod.BANK_TRANSFER, "Sửa lại số tiền chuyển khoản", null);
+        DebtDetailResponse response = debtService.updatePayment(2L, 1L, 10L, request);
 
-        assertThat(response.originalAmount()).isEqualTo(6_000_000L);
-        assertThat(response.remainingAmount()).isEqualTo(5_000_000L);
+        assertThat(response.paidAmount()).isEqualTo(2_000_000L);
+        assertThat(response.remainingAmount()).isEqualTo(3_000_000L);
         assertThat(response.isCompleted()).isFalse();
 
         ArgumentCaptor<SystemAuditEvent> captor = ArgumentCaptor.forClass(SystemAuditEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         SystemAuditEvent event = captor.getValue();
-        assertThat(event.action()).isEqualTo("DEBT_UPDATED");
-        assertThat(event.oldValue()).contains("\"originalAmount\":5000000");
-        assertThat(event.newValue()).contains("\"originalAmount\":6000000");
-        assertThat(event.newValue()).contains("\"note\":\"Điều chỉnh thêm phụ phí\"");
+        assertThat(event.action()).isEqualTo("DEBT_PAYMENT_UPDATED");
+        assertThat(event.oldValue()).contains("\"lastPaymentAmount\":1000000");
+        assertThat(event.newValue()).contains("\"lastPaymentAmount\":2000000");
     }
 
     @Test
-    @DisplayName("updateDebt - Từ chối khi nợ gốc mới nhỏ hơn số tiền đã thanh toán")
-    void updateDebt_lessThanPaidAmount_throwsBusinessRuleException() {
+    @DisplayName("updatePayment - Từ chối khi tổng số tiền đã thanh toán sau điều chỉnh vượt quá nợ gốc")
+    void updatePayment_exceedsOriginalAmount_throwsBusinessRuleException() {
+        DebtPayment existingPayment = DebtPayment.builder()
+                .id(10L)
+                .debt(debt)
+                .amount(1_000_000L)
+                .isDeleted(false)
+                .build();
+
         when(customerDebtRepository.findByIdAndIsDeletedFalse(1L)).thenReturn(Optional.of(debt));
+        when(debtPaymentRepository.findByIdAndDebtIdAndIsDeletedFalse(10L, 1L)).thenReturn(Optional.of(existingPayment));
 
-        UpdateDebtRequest request = new UpdateDebtRequest(500_000L, null);
+        UpdateDebtPaymentRequest request = new UpdateDebtPaymentRequest(6_000_000L, null, null, null);
 
-        assertThatThrownBy(() -> debtService.updateDebt(2L, 1L, request))
+        assertThatThrownBy(() -> debtService.updatePayment(2L, 1L, 10L, request))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("nhỏ hơn số tiền đã thanh toán");
+                .hasMessageContaining("vượt quá số tiền nợ gốc");
     }
 }

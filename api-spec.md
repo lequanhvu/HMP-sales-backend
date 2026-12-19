@@ -4927,10 +4927,10 @@ Orders and order items are stored and processed directly in PostgreSQL without a
 `POST /api/v1/manager/debts/{debtId}/payments` (`application/json` hoặc `multipart/form-data`, quyền `DEBT_MANAGE`).
 - Body: `amount` (bắt buộc `> 0` và `<= remainingAmount`), `paymentMethod` (`CASH` | `BANK_TRANSFER`), `note`, `image` (upload R2 thư mục `debts`) / `imageEvidence`.
 
-## 25.4b Update debt (Manager / Admin)
-`PATCH /api/v1/manager/debts/{debtId}` (`application/json`, quyền `DEBT_UPDATE`).
-- Body: `originalAmount` (bắt buộc `> 0` và `>= paidAmount`), `note` (tùy chọn, tối đa 500 ký tự).
-- Hệ thống tự động tính lại `remainingAmount = originalAmount - paidAmount` và cập nhật `isCompleted` / `completeAt` tương ứng, đồng thời ghi nhật ký `DEBT_UPDATED` với `DebtAuditSnapshot`.
+## 25.4b Update debt payment (Manager / Admin)
+`PATCH /api/v1/manager/debts/{debtId}/payments/{paymentId}` (`application/json` hoặc `multipart/form-data`, quyền `DEBT_UPDATE`).
+- Body: `amount` (bắt buộc `> 0`, sao cho `paidAmount - oldAmount + newAmount <= originalAmount`), `paymentMethod` (`CASH` | `BANK_TRANSFER`, tùy chọn), `note` (tùy chọn, tối đa 255 ký tự), `image` (upload R2 thư mục `debts`) / `imageEvidence` (tùy chọn).
+- Hệ thống tự động tính lại `paidAmount`, `remainingAmount = originalAmount - paidAmount`, cập nhật `isCompleted` / `completeAt` tương ứng, đồng thời ghi nhật ký `DEBT_PAYMENT_UPDATED` với `DebtAuditSnapshot`.
 
 ## 25.5 Customer view own debts (Customer — Read-only)
 - `GET /api/v1/debts?orderId=&isCompleted=&updatedFrom=&updatedTo=&page=0&size=20` (quyền `DEBT_VIEW_OWN`, luôn lọc cứng theo `customerId` từ JWT)

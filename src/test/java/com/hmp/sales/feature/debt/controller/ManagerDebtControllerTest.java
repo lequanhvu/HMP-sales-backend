@@ -137,16 +137,17 @@ class ManagerDebtControllerTest {
     }
 
     @Test
-    @DisplayName("PATCH /api/v1/manager/debts/{debtId} - Chỉnh sửa công nợ trả về 200")
-    void updateDebt_success_returns200() throws Exception {
-        when(debtService.updateDebt(eq(2L), eq(1L), any())).thenReturn(sampleDetail);
+    @DisplayName("PATCH /api/v1/manager/debts/{debtId}/payments/{paymentId} - Chỉnh sửa giao dịch thanh toán trả về 200")
+    void updatePayment_success_returns200() throws Exception {
+        when(debtService.updatePayment(eq(2L), eq(1L), eq(10L), any())).thenReturn(sampleDetail);
 
-        mockMvc.perform(patch("/api/v1/manager/debts/1")
+        mockMvc.perform(patch("/api/v1/manager/debts/1/payments/10")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "originalAmount": 6000000,
-                                  "note": "Điều chỉnh nợ gốc"
+                                  "amount": 1500000,
+                                  "paymentMethod": "BANK_TRANSFER",
+                                  "note": "Điều chỉnh số tiền đã thu"
                                 }
                                 """)
                         .principal(authentication))
