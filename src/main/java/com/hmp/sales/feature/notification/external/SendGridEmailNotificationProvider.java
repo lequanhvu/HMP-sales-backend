@@ -15,7 +15,6 @@ import com.sendgrid.helpers.mail.objects.Personalization;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -23,10 +22,9 @@ import org.thymeleaf.context.Context;
 /**
  * Nhà cung cấp gửi thông báo qua Email sử dụng SendGrid API và template Thymeleaf HTML.
  * Có nội dung plain text dự phòng kèm theo HTML trực quan.
- * Chỉ được khởi tạo khi thuộc tính cấu hình {@code app.notification.email.enabled=true}.
+ * Việc bật/tắt động được điều phối qua bảng {@code notification_platforms}.
  */
 @Component
-@ConditionalOnProperty(name = "app.notification.email.enabled", havingValue = "true")
 @Slf4j
 public class SendGridEmailNotificationProvider implements ExternalNotificationProvider {
 
@@ -86,6 +84,11 @@ public class SendGridEmailNotificationProvider implements ExternalNotificationPr
      * @throws RuntimeException nếu SendGrid trả về HTTP status lỗi hoặc xảy ra lỗi kết nối
      */
     @Override
+    public String channelCode() {
+        return "EMAIL";
+    }
+
+    @Override
     public void send(Long userId, String title, String message, NotificationType type) {
         User user = userRepository.findById(userId).orElse(null);
         if (user == null) {
@@ -99,7 +102,12 @@ public class SendGridEmailNotificationProvider implements ExternalNotificationPr
             return;
         }
 
-        AppProperties.EmailProperties emailConfig = appProperties.notification().email();
+        AppProperties.EmailProperties emailConfig = appProperties.notification() != null
+                ? appProperties.notification().email() : null;
+        if (emailConfig == null || emailConfig.sendgridApiKey() == null || emailConfig.sendgridApiKey().isBlank()) {
+            log.warn("Chưa cấu hình SendGrid API Key. Bỏ qua gửi email cho userId={}", userId);
+            return;
+        }
         String customerName = user.getFullName() != null && !user.getFullName().isBlank()
                 ? user.getFullName()
                 : "Quý khách";

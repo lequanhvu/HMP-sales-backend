@@ -16,5 +16,14 @@ public interface ExternalNotificationProvider {
      * @param type    loại thông báo
      */
     void send(Long userId, String title, String message, NotificationType type);
+
+    /**
+     * Mã kênh thông báo (SMS, ZALO, EMAIL, NOOP) để điều phối theo cấu hình nền tảng.
+     *
+     * @return mã kênh viết hoa
+     */
+    default String channelCode() {
+        return "NOOP";
+    }
 }
 

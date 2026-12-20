@@ -3,6 +3,7 @@ package com.hmp.sales.feature.user.service.impl;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.util.AuditValueUtils;
+import com.hmp.sales.feature.notification.service.NotificationPlatformService;
 import com.hmp.sales.feature.otp.service.PhoneOtpService;
 import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
@@ -33,27 +34,39 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final UserRepository userRepository;
     private final PhoneOtpService phoneOtpService;
     private final ApplicationEventPublisher eventPublisher;
+    private final NotificationPlatformService notificationPlatformService;
 
     /**
      * Khởi tạo UserProfileServiceImpl với các phụ thuộc cần thiết.
      *
-     * @param userRepository   repository truy xuất người dùng
-     * @param phoneOtpService  service xác thực OTP số điện thoại
-     * @param eventPublisher   publisher phát sự kiện đồng bộ chỉ mục tìm kiếm RAM và nhật ký hệ thống
+     * @param userRepository              repository truy xuất người dùng
+     * @param phoneOtpService             service xác thực OTP số điện thoại
+     * @param eventPublisher              publisher phát sự kiện đồng bộ chỉ mục tìm kiếm RAM và nhật ký hệ thống
+     * @param notificationPlatformService service kiểm tra trạng thái kênh SMS
      */
     @Autowired
     public UserProfileServiceImpl(UserRepository userRepository, PhoneOtpService phoneOtpService,
-                                  @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
+                                  @Autowired(required = false) ApplicationEventPublisher eventPublisher,
+                                  @Autowired(required = false) NotificationPlatformService notificationPlatformService) {
         this.userRepository = userRepository;
         this.phoneOtpService = phoneOtpService;
         this.eventPublisher = eventPublisher;
+        this.notificationPlatformService = notificationPlatformService;
+    }
+
+    /**
+     * Constructor tương thích cho unit test không truyền notificationPlatformService.
+     */
+    public UserProfileServiceImpl(UserRepository userRepository, PhoneOtpService phoneOtpService,
+                                  ApplicationEventPublisher eventPublisher) {
+        this(userRepository, phoneOtpService, eventPublisher, null);
     }
 
     /**
      * Constructor tương thích cho unit test không truyền eventPublisher.
      */
     public UserProfileServiceImpl(UserRepository userRepository, PhoneOtpService phoneOtpService) {
-        this(userRepository, phoneOtpService, null);
+        this(userRepository, phoneOtpService, null, null);
     }
 
     @Override
@@ -82,7 +95,9 @@ public class UserProfileServiceImpl implements UserProfileService {
         if (request.phone() != null && !request.phone().isBlank()) {
             String newPhone = request.phone().trim();
             if (!Objects.equals(user.getPhone(), newPhone)) {
-                if (!phoneOtpService.isVerified(newPhone)) {
+                boolean otpRequired = notificationPlatformService == null
+                        || notificationPlatformService.isPlatformEnabled("SMS");
+                if (otpRequired && !phoneOtpService.isVerified(newPhone)) {
                     throw new BusinessRuleException("Số điện thoại cần được xác thực OTP trước khi cập nhật.");
                 }
                 phoneChanged = true;

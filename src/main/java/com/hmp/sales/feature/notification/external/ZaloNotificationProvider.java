@@ -7,7 +7,7 @@ import com.hmp.sales.feature.notification.entity.NotificationType;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -17,10 +17,9 @@ import java.util.Map;
 /**
  * Nhà cung cấp gửi thông báo qua Zalo ZNS (Zalo Notification Service).
  * Sử dụng {@link RestClient} để giao tiếp với OpenAPI của Zalo.
- * Chỉ được khởi tạo khi thuộc tính cấu hình {@code app.notification.zalo.enabled=true}.
+ * Việc bật/tắt động được điều phối qua bảng {@code notification_platforms}.
  */
 @Component
-@ConditionalOnProperty(name = "app.notification.zalo.enabled", havingValue = "true")
 @Slf4j
 public class ZaloNotificationProvider implements ExternalNotificationProvider {
 
@@ -38,12 +37,14 @@ public class ZaloNotificationProvider implements ExternalNotificationProvider {
      * @param appProperties  cấu hình ứng dụng chứa thông số Zalo OA và template mapping
      * @param objectMapper   đối tượng parse JSON
      */
+    @Autowired
     public ZaloNotificationProvider(
             UserRepository userRepository,
             AppProperties appProperties,
-            ObjectMapper objectMapper
+            @Autowired(required = false) ObjectMapper objectMapper
     ) {
-        this(userRepository, appProperties, RestClient.create(), objectMapper);
+        this(userRepository, appProperties, RestClient.create(),
+                objectMapper != null ? objectMapper : new ObjectMapper());
     }
 
     /**
@@ -76,6 +77,11 @@ public class ZaloNotificationProvider implements ExternalNotificationProvider {
      * @throws RuntimeException nếu API Zalo trả về mã lỗi hoặc gặp sự cố truyền thông
      */
     @Override
+    public String channelCode() {
+        return "ZALO";
+    }
+
+    @Override
     public void send(Long userId, String title, String message, NotificationType type) {
         User user = userRepository.findById(userId).orElse(null);
         if (user == null) {
@@ -89,7 +95,12 @@ public class ZaloNotificationProvider implements ExternalNotificationProvider {
             return;
         }
 
-        AppProperties.ZaloProperties zaloConfig = appProperties.notification().zalo();
+        AppProperties.ZaloProperties zaloConfig = appProperties.notification() != null
+                ? appProperties.notification().zalo() : null;
+        if (zaloConfig == null || zaloConfig.accessToken() == null || zaloConfig.accessToken().isBlank()) {
+            log.warn("Chưa cấu hình Zalo ZNS access_token");
+            return;
+        }
         String templateId = zaloConfig.templates().get(type.name());
         if (templateId == null || templateId.isBlank()) {
             log.warn("Chưa cấu hình template Zalo ZNS cho loại thông báo: {}", type);

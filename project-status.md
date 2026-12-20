@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-14 | By: @antigravity | Session: #31
+> Last updated: 2026-12-20 | By: @antigravity | Session: #32
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,18 @@
 ---
 
 ## Completed
+- ✅ **Quản lý Khách hàng cho Vai trò Quản lý (`MANAGER`) & Cấu hình Kênh Thông báo `NotificationPlatform` (SMS/Zalo/Email) (Session #32 - Completed)**:
+  - **Quản lý Khách hàng cho `MANAGER` (`feature/user`)**:
+    - Tạo mới [`ManagerUserController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/controller/ManagerUserController.java) tại `/api/v1/manager/users` với các endpoint xem danh sách, gợi ý RAM, xem chi tiết, địa chỉ, đơn hàng, khóa và mở khóa tài khoản.
+    - Mở rộng [`UserService`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/service/UserService.java) và [`UserServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/service/impl/UserServiceImpl.java): chỉ cho phép thao tác trên `CUSTOMER` và `MANAGER`, chặn truy cập/tác động lên `ADMIN` bằng `UnauthorizedOperationException`, đồng thời ghi `SystemAuditEvent` (`USER_LOCKED`, `USER_UNLOCKED`) khi Quản lý khóa/mở khóa.
+    - Khởi tạo quyền `MANAGER_USER_*` trong [`DataInitializer`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/DataInitializer.java) cho `MANAGER` và `ADMIN`.
+  - **Cấu hình Kênh Thông báo `NotificationPlatform` & Điều phối SMS/Zalo/Email (`feature/notification` & `feature/otp`)**:
+    - Tạo migration [`V4__create_notification_platforms.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V4__create_notification_platforms.sql), entity [`NotificationPlatform`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/notification/entity/NotificationPlatform.java) và seed 3 kênh `SMS`, `ZALO`, `EMAIL`.
+    - Tạo [`AdminNotificationPlatformController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/notification/controller/AdminNotificationPlatformController.java), [`NotificationPlatformServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/notification/service/impl/NotificationPlatformServiceImpl.java) (chỉ dành cho Admin, ghi `SystemAuditEvent` khi bật/tắt).
+    - Tạo khung [`SmsNotificationProvider`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/notification/external/SmsNotificationProvider.java) (eSMS) và bổ sung cấu hình mẫu `app.sms`, `app.notification.zalo` trong `application-local.yaml`.
+    - Cập nhật [`NotificationServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/notification/service/impl/NotificationServiceImpl.java): ưu tiên gửi `ZALO` trước `SMS` (chỉ fallback sang `SMS` khi `ZALO` thất bại và cả 2 cùng bật; chỉ bật 1 kênh thì gửi đúng kênh đó); `EMAIL` hoạt động độc lập.
+    - Bổ sung `GET /api/v1/*/otp/config` trong [`OtpController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/otp/controller/OtpController.java); cập nhật [`UserProfileServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/service/impl/UserProfileServiceImpl.java) và [`CustomerOrderServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/service/impl/CustomerOrderServiceImpl.java) cho phép kiểm tra định dạng và lưu SĐT trực tiếp khi kênh `SMS` đang tắt.
+  - **Kiểm thử**: Bổ sung [`ManagerUserServiceTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/user/service/ManagerUserServiceTest.java) và [`NotificationDispatchAndPlatformTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/notification/service/NotificationDispatchAndPlatformTest.java) — **602/602 tests pass 100%**.
 - ✅ **Refactor Phân hệ Nhật ký Hệ thống (`feature/systemlog`) sang Spring Event (`AFTER_COMMIT` + `REQUIRES_NEW`) & Bổ sung `ip_address` (Session #31 - Completed)**:
   - **Kiến trúc Event-Driven & Cô lập Giao dịch**:
     - Tạo mới [`SystemAuditEvent`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/event/SystemAuditEvent.java), [`SecurityAuditEvent`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/event/SecurityAuditEvent.java) và [`SystemLogEventListener`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/systemlog/listener/SystemLogEventListener.java).

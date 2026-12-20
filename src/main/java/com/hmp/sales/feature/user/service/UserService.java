@@ -118,4 +118,56 @@ public interface UserService {
      * @return trang đơn hàng {@link ManagerOrderSummaryResponse}
      */
     PageResponse<ManagerOrderSummaryResponse> getUserOrders(Long userId, Pageable pageable);
+
+    /**
+     * Tìm kiếm và lọc danh sách người dùng dành cho Quản lý (chỉ CUSTOMER và MANAGER).
+     *
+     * @param request tiêu chí tìm kiếm
+     * @return trang kết quả chứa danh sách {@link UserSummaryResponse}
+     */
+    Page<UserSummaryResponse> searchUsersForManager(UserSearchRequest request);
+
+    /**
+     * Quản lý khóa tài khoản người dùng (không áp dụng cho ADMIN hoặc chính mình).
+     *
+     * @param userId  ID người dùng cần khóa
+     * @param actorId ID Quản lý đang thực hiện thao tác
+     * @return trạng thái mới của tài khoản sau khi khóa
+     */
+    UserStatusResponse lockUserForManager(Long userId, Long actorId);
+
+    /**
+     * Quản lý mở khóa tài khoản người dùng (không áp dụng cho ADMIN).
+     *
+     * @param userId  ID người dùng cần mở khóa
+     * @param actorId ID Quản lý đang thực hiện thao tác
+     * @return trạng thái mới của tài khoản sau khi mở khóa
+     */
+    UserStatusResponse unlockUserForManager(Long userId, Long actorId);
+
+    /**
+     * Quản lý xem chi tiết hồ sơ người dùng (chỉ CUSTOMER và MANAGER).
+     *
+     * @param userId ID người dùng
+     * @return thông tin hồ sơ người dùng {@link UserProfileResponse}
+     */
+    UserProfileResponse getUserDetailForManager(Long userId);
+
+    /**
+     * Quản lý xem danh sách địa chỉ đặt hàng của người dùng (chỉ CUSTOMER và MANAGER).
+     *
+     * @param userId   ID người dùng
+     * @param pageable thông tin phân trang
+     * @return trang địa chỉ {@link AddressResponse}
+     */
+    PageResponse<AddressResponse> getUserAddressesForManager(Long userId, Pageable pageable);
+
+    /**
+     * Quản lý xem lịch sử đơn hàng của người dùng (chỉ CUSTOMER và MANAGER).
+     *
+     * @param userId   ID người dùng
+     * @param pageable thông tin phân trang
+     * @return trang đơn hàng {@link ManagerOrderSummaryResponse}
+     */
+    PageResponse<ManagerOrderSummaryResponse> getUserOrdersForManager(Long userId, Pageable pageable);
 }

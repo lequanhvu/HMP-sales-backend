@@ -3,6 +3,8 @@ package com.hmp.sales.config;
 import com.hmp.sales.feature.category.entity.Category;
 import com.hmp.sales.feature.category.entity.CategoryStatus;
 import com.hmp.sales.feature.category.repository.CategoryRepository;
+import com.hmp.sales.feature.notification.entity.NotificationPlatform;
+import com.hmp.sales.feature.notification.repository.NotificationPlatformRepository;
 import com.hmp.sales.feature.product.entity.*;
 import com.hmp.sales.feature.product.repository.*;
 import com.hmp.sales.feature.setting.entity.SystemSetting;
@@ -61,6 +63,7 @@ public class DataInitializer implements ApplicationRunner {
     private final ProductTypeRepository productTypeRepository;
     private final SystemSettingRepository systemSettingRepository;
     private final PermissionAuthorizationManager permissionAuthorizationManager;
+    private final NotificationPlatformRepository notificationPlatformRepository;
 
     /**
      * Khởi tạo DataInitializer với các repository và manager cần thiết để seed dữ liệu.
@@ -81,6 +84,7 @@ public class DataInitializer implements ApplicationRunner {
      * @param systemSettingRepository        repository quản lý tham số cấu hình hệ thống
      * @param permissionAuthorizationManager bộ quản lý phân quyền động trên RAM
      */
+    @Autowired
     public DataInitializer(
             RoleRepository roleRepository,
             PermissionRepository permissionRepository,
@@ -98,7 +102,8 @@ public class DataInitializer implements ApplicationRunner {
             @Autowired(required = false) FeaturedProductRepository featuredProductRepository,
             @Autowired(required = false) ProductTypeRepository productTypeRepository,
             SystemSettingRepository systemSettingRepository,
-            PermissionAuthorizationManager permissionAuthorizationManager) {
+            PermissionAuthorizationManager permissionAuthorizationManager,
+            @Autowired(required = false) NotificationPlatformRepository notificationPlatformRepository) {
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
         this.rolePermissionRepository = rolePermissionRepository;
@@ -116,6 +121,35 @@ public class DataInitializer implements ApplicationRunner {
         this.productTypeRepository = productTypeRepository;
         this.systemSettingRepository = systemSettingRepository;
         this.permissionAuthorizationManager = permissionAuthorizationManager;
+        this.notificationPlatformRepository = notificationPlatformRepository;
+    }
+
+    /**
+     * Constructor tương thích cho test cũ không truyền notificationPlatformRepository.
+     */
+    public DataInitializer(
+            RoleRepository roleRepository,
+            PermissionRepository permissionRepository,
+            RolePermissionRepository rolePermissionRepository,
+            UserRepository userRepository,
+            BrandRepository brandRepository,
+            UnitRepository unitRepository,
+            ColorRepository colorRepository,
+            CategoryRepository categoryRepository,
+            ProductRepository productRepository,
+            ProductVariantRepository productVariantRepository,
+            ProductImageRepository productImageRepository,
+            ProductColorRepository productColorRepository,
+            ProductPriceRepository productPriceRepository,
+            FeaturedProductRepository featuredProductRepository,
+            ProductTypeRepository productTypeRepository,
+            SystemSettingRepository systemSettingRepository,
+            PermissionAuthorizationManager permissionAuthorizationManager) {
+        this(roleRepository, permissionRepository, rolePermissionRepository, userRepository,
+                brandRepository, unitRepository, colorRepository, categoryRepository,
+                productRepository, productVariantRepository, productImageRepository,
+                productColorRepository, productPriceRepository, featuredProductRepository,
+                productTypeRepository, systemSettingRepository, permissionAuthorizationManager, null);
     }
 
     @Override
@@ -132,6 +166,7 @@ public class DataInitializer implements ApplicationRunner {
         seedProducts();
         seedFeaturedProducts();
         seedSystemSettings();
+        seedNotificationPlatforms();
 
         // Nạp dữ liệu vừa seed vào bộ nhớ đệm RAM của PermissionAuthorizationManager
         if (permissionAuthorizationManager != null) {
@@ -241,9 +276,17 @@ public class DataInitializer implements ApplicationRunner {
             new Object[]{"USER_ORDER_VIEW",           "USER",     "/api/v1/admin/users/{id}/orders",              "GET",    "Xem lịch sử đơn hàng của người dùng"},
             new Object[]{"USER_LOCK",                 "USER",     "/api/v1/admin/users/{id}/lock",                "POST",   "Khóa tài khoản người dùng"},
             new Object[]{"USER_UNLOCK",               "USER",     "/api/v1/admin/users/{id}/unlock",              "POST",   "Mở khóa tài khoản người dùng"},
+            new Object[]{"MANAGER_USER_VIEW_ALL",     "USER",     "/api/v1/manager/users",                        "GET",    "Quản lý xem danh sách khách hàng và quản lý"},
+            new Object[]{"MANAGER_USER_SUGGESTIONS_VIEW", "USER", "/api/v1/manager/users/suggestions",            "GET",    "Quản lý tìm kiếm gợi ý người dùng trong RAM"},
+            new Object[]{"MANAGER_USER_VIEW_DETAIL",  "USER",     "/api/v1/manager/users/{id}",                   "GET",    "Quản lý xem chi tiết hồ sơ người dùng"},
+            new Object[]{"MANAGER_USER_ADDRESS_VIEW", "USER",     "/api/v1/manager/users/{id}/addresses",         "GET",    "Quản lý xem danh sách địa chỉ đặt hàng của người dùng"},
+            new Object[]{"MANAGER_USER_ORDER_VIEW",   "USER",     "/api/v1/manager/users/{id}/orders",            "GET",    "Quản lý xem lịch sử đơn hàng của người dùng"},
+            new Object[]{"MANAGER_USER_LOCK",         "USER",     "/api/v1/manager/users/{id}/lock",              "POST",   "Quản lý khóa tài khoản người dùng"},
+            new Object[]{"MANAGER_USER_UNLOCK",       "USER",     "/api/v1/manager/users/{id}/unlock",            "POST",   "Quản lý mở khóa tài khoản người dùng"},
             new Object[]{"USER_DELETE",               "USER",     "/api/v1/admin/users/{id}",                     "DELETE", "Xóa mềm tài khoản người dùng"},
             new Object[]{"MANAGER_CREATE",            "USER",     "/api/v1/admin/managers",                       "POST",   "Tạo tài khoản quản lý mới"},
             new Object[]{"ME_PROFILE_VIEW",           "USER",     "/api/v1/me",                                   "GET",    "Xem thông tin hồ sơ cá nhân"},
+            new Object[]{"ME_OTP_CONFIG_VIEW",        "OTP",      "/api/v1/*/otp/config",                         "GET",    "Kiểm tra cấu hình yêu cầu xác thực OTP"},
             new Object[]{"ME_PROFILE_UPDATE",         "USER",     "/api/v1/me",                                   "PATCH",  "Cập nhật thông tin hồ sơ cá nhân"},
             new Object[]{"ME_ADDRESS_VIEW",           "USER",     "/api/v1/me/addresses",                         "GET",    "Xem danh sách địa chỉ nhận hàng cá nhân"},
             new Object[]{"ME_ADDRESS_CREATE",         "USER",     "/api/v1/me/addresses",                         "POST",   "Thêm mới địa chỉ nhận hàng cá nhân"},
@@ -262,6 +305,8 @@ public class DataInitializer implements ApplicationRunner {
             new Object[]{"NOTIFICATION_VIEW_OWN",     "NOTIFICATION", "/api/v1/notifications/**",                 "GET",    "Xem danh sách thông báo và số lượng chưa đọc"},
             new Object[]{"NOTIFICATION_MARK_READ",    "NOTIFICATION", "/api/v1/notifications/**/read",            "POST",   "Đánh dấu thông báo đã đọc"},
             new Object[]{"NOTIFICATION_MARK_ALL_READ", "NOTIFICATION", "/api/v1/notifications/read-all",          "POST",   "Đánh dấu toàn bộ thông báo đã đọc"},
+            new Object[]{"NOTIFICATION_PLATFORM_VIEW",   "NOTIFICATION", "/api/v1/admin/notification-platforms",    "GET",    "Xem danh sách cấu hình kênh thông báo"},
+            new Object[]{"NOTIFICATION_PLATFORM_UPDATE", "NOTIFICATION", "/api/v1/admin/notification-platforms/**", "PATCH",  "Bật/tắt cấu hình kênh thông báo"},
             // --- FILE module ---
             new Object[]{"FILE_UPLOAD",               "FILE",     "/api/v1/files/upload",                         "POST",   "Tải tệp hình ảnh lên máy chủ lưu trữ"},
             // --- CART module ---
@@ -338,10 +383,12 @@ public class DataInitializer implements ApplicationRunner {
             "UNIT_VIEW_ALL", "UNIT_CREATE", "UNIT_UPDATE", "UNIT_LOCK", "UNIT_UNLOCK", "UNIT_DELETE",
             "COLOR_VIEW_ALL", "COLOR_CREATE", "COLOR_UPDATE", "COLOR_LOCK", "COLOR_UNLOCK", "COLOR_DELETE",
             "USER_VIEW_ALL", "USER_SUGGESTIONS_VIEW", "USER_VIEW_DETAIL", "USER_ADDRESS_VIEW", "USER_ORDER_VIEW", "USER_LOCK", "USER_UNLOCK", "USER_DELETE", "MANAGER_CREATE",
+            "MANAGER_USER_VIEW_ALL", "MANAGER_USER_SUGGESTIONS_VIEW", "MANAGER_USER_VIEW_DETAIL", "MANAGER_USER_ADDRESS_VIEW", "MANAGER_USER_ORDER_VIEW", "MANAGER_USER_LOCK", "MANAGER_USER_UNLOCK",
             "ORDER_VIEW_ALL", "ORDER_CALCULATE", "ORDER_CONFIRM", "ORDER_CANCEL_ANY", "ORDER_STATUS_UPDATE",
             "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN", "ORDER_UNDO_CANCEL_ANY",
-            "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
+            "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_OTP_CONFIG_VIEW", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
+            "NOTIFICATION_PLATFORM_VIEW", "NOTIFICATION_PLATFORM_UPDATE",
             "SYSTEM_LOG_VIEW", "SYSTEM_SETTING_VIEW", "SYSTEM_SETTING_UPDATE",
             "ROLE_VIEW_ALL", "PERMISSION_VIEW_ALL", "ROLE_PERMISSION_VIEW", "ROLE_PERMISSION_UPDATE",
             "FILE_UPLOAD",
@@ -358,7 +405,8 @@ public class DataInitializer implements ApplicationRunner {
             "PRODUCT_CATEGORY_VIEW", "PRODUCT_CATEGORY_CREATE", "PRODUCT_CATEGORY_UPDATE", "PRODUCT_CATEGORY_LOCK", "PRODUCT_CATEGORY_UNLOCK", "PRODUCT_CATEGORY_DELETE",
             "ORDER_VIEW_ALL", "ORDER_CALCULATE", "ORDER_CONFIRM", "ORDER_CANCEL_ANY", "ORDER_STATUS_UPDATE",
             "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN", "ORDER_UNDO_CANCEL_ANY",
-            "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
+            "MANAGER_USER_VIEW_ALL", "MANAGER_USER_SUGGESTIONS_VIEW", "MANAGER_USER_VIEW_DETAIL", "MANAGER_USER_ADDRESS_VIEW", "MANAGER_USER_ORDER_VIEW", "MANAGER_USER_LOCK", "MANAGER_USER_UNLOCK",
+            "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_OTP_CONFIG_VIEW", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
             "FILE_UPLOAD",
             "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE",
@@ -370,7 +418,7 @@ public class DataInitializer implements ApplicationRunner {
             "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN",
             "ORDER_OTP_REQUEST", "ORDER_OTP_VERIFY",
             "ME_OTP_REQUEST", "ME_OTP_VERIFY",
-            "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
+            "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_OTP_CONFIG_VIEW", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
             "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE",
             "DEBT_VIEW_OWN"
@@ -817,5 +865,29 @@ public class DataInitializer implements ApplicationRunner {
                 .build();
         featuredProductRepository.save(fp);
         log.info("[DataInitializer] Đã tạo sản phẩm nổi bật mẫu cho: {}", sampleProduct.getProductName());
+    }
+
+    private void seedNotificationPlatforms() {
+        if (notificationPlatformRepository == null) return;
+
+        seedPlatformIfAbsent("SMS", "Tin nhắn SMS",
+                "Gửi thông báo và mã xác thực OTP qua cổng tin nhắn eSMS.", false);
+        seedPlatformIfAbsent("ZALO", "Zalo ZNS",
+                "Gửi thông báo đơn hàng qua Zalo Notification Service (ưu tiên trước SMS).", false);
+        seedPlatformIfAbsent("EMAIL", "Email",
+                "Gửi thông báo đơn hàng qua Email (SendGrid) độc lập với Zalo và SMS.", true);
+    }
+
+    private void seedPlatformIfAbsent(String code, String name, String description, boolean enabled) {
+        if (!notificationPlatformRepository.existsByCodeIgnoreCase(code)) {
+            NotificationPlatform platform = NotificationPlatform.builder()
+                    .code(code)
+                    .name(name)
+                    .description(description)
+                    .enabled(enabled)
+                    .build();
+            notificationPlatformRepository.save(platform);
+            log.info("[DataInitializer] Đã khởi tạo kênh thông báo: {} (enabled={})", code, enabled);
+        }
     }
 }

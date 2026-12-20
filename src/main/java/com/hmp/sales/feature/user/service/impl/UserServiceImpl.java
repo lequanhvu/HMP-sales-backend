@@ -2,6 +2,7 @@ package com.hmp.sales.feature.user.service.impl;
 
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.common.util.AuditValueUtils;
 import com.hmp.sales.common.util.VietnameseStringUtils;
@@ -42,6 +43,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -120,12 +122,29 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional(readOnly = true)
     public Page<UserSummaryResponse> searchUsers(UserSearchRequest request) {
+        return searchUsersInternal(request, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<UserSummaryResponse> searchUsersForManager(UserSearchRequest request) {
+        if (request.role() == RoleCode.ADMIN) {
+            PageRequest pageable = PageRequest.of(
+                    request.pageOrDefault(),
+                    request.sizeOrDefault(),
+                    Sort.by(Sort.Direction.DESC, "createdAt"));
+            return Page.empty(pageable);
+        }
+        return searchUsersInternal(request, Set.of(RoleCode.CUSTOMER, RoleCode.MANAGER));
+    }
+
+    private Page<UserSummaryResponse> searchUsersInternal(UserSearchRequest request, Set<RoleCode> allowedRoles) {
         PageRequest pageable = PageRequest.of(
                 request.pageOrDefault(),
                 request.sizeOrDefault(),
                 Sort.by(Sort.Direction.DESC, "createdAt"));
 
-        Specification<User> spec = buildUserSearchSpec(request);
+        Specification<User> spec = buildUserSearchSpec(request, allowedRoles);
         return userRepository.findAll(spec, pageable)
                 .map(UserSummaryResponse::from);
     }
@@ -133,15 +152,20 @@ public class UserServiceImpl implements UserService {
     /**
      * Tạo {@link Specification} tìm kiếm người dùng theo tiêu chí lọc.
      *
-     * @param request tiêu chí tìm kiếm
+     * @param request      tiêu chí tìm kiếm
+     * @param allowedRoles tập vai trò được phép xem (null nếu không giới hạn)
      * @return Specification dùng cho JPA query
      */
-    private Specification<User> buildUserSearchSpec(UserSearchRequest request) {
+    private Specification<User> buildUserSearchSpec(UserSearchRequest request, Set<RoleCode> allowedRoles) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
             // Luôn lọc user chưa bị xóa mềm
             predicates.add(cb.equal(root.get("isDeleted"), false));
+
+            if (allowedRoles != null && !allowedRoles.isEmpty()) {
+                predicates.add(root.get("role").get("roleCode").in(allowedRoles));
+            }
 
             if (request.keyword() != null && !request.keyword().isBlank()) {
                 String trimmedKeyword = request.keyword().trim();
@@ -182,9 +206,20 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserStatusResponse lockUser(Long userId, Long actorId) {
         User user = findUserOrThrow(userId);
+        return lockUserInternal(user, actorId, "Admin");
+    }
 
+    @Override
+    @Transactional
+    public UserStatusResponse lockUserForManager(Long userId, Long actorId) {
+        User user = findUserForManagerOrThrow(userId);
+        return lockUserInternal(user, actorId, "Quản lý");
+    }
+
+    private UserStatusResponse lockUserInternal(User user, Long actorId, String actorLabel) {
+        Long userId = user.getId();
         if (userId.equals(actorId)) {
-            throw new BusinessRuleException("Admin không thể tự khóa tài khoản của chính mình.");
+            throw new BusinessRuleException(actorLabel + " không thể tự khóa tài khoản của chính mình.");
         }
         if (user.getStatus() == UserStatus.LOCKED) {
             throw new BusinessRuleException("Tài khoản đã ở trạng thái khóa.");
@@ -196,7 +231,7 @@ public class UserServiceImpl implements UserService {
 
         UserAuditSnapshot newSnapshot = UserAuditSnapshot.fromEntity(user);
         publishAuditEventWithChange(actorId, "USER_LOCKED", userId,
-                "Admin khóa tài khoản: " + user.getEmail(), oldSnapshot, newSnapshot);
+                actorLabel + " khóa tài khoản: " + user.getEmail(), oldSnapshot, newSnapshot);
         publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return new UserStatusResponse(userId, UserStatus.LOCKED);
@@ -213,7 +248,18 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserStatusResponse unlockUser(Long userId, Long actorId) {
         User user = findUserOrThrow(userId);
+        return unlockUserInternal(user, actorId, "Admin");
+    }
 
+    @Override
+    @Transactional
+    public UserStatusResponse unlockUserForManager(Long userId, Long actorId) {
+        User user = findUserForManagerOrThrow(userId);
+        return unlockUserInternal(user, actorId, "Quản lý");
+    }
+
+    private UserStatusResponse unlockUserInternal(User user, Long actorId, String actorLabel) {
+        Long userId = user.getId();
         if (user.getStatus() == UserStatus.ACTIVE) {
             throw new BusinessRuleException("Tài khoản đang ở trạng thái hoạt động, không cần mở khóa.");
         }
@@ -224,7 +270,7 @@ public class UserServiceImpl implements UserService {
 
         UserAuditSnapshot newSnapshot = UserAuditSnapshot.fromEntity(user);
         publishAuditEventWithChange(actorId, "USER_UNLOCKED", userId,
-                "Admin mở khóa tài khoản: " + user.getEmail(), oldSnapshot, newSnapshot);
+                actorLabel + " mở khóa tài khoản: " + user.getEmail(), oldSnapshot, newSnapshot);
         publishUserSearchInvalidation(userId, SearchIndexInvalidationEvent.Operation.UPSERT);
 
         return new UserStatusResponse(userId, UserStatus.ACTIVE);
@@ -379,9 +425,48 @@ public class UserServiceImpl implements UserService {
         return PageResponse.from(page.map(ManagerOrderSummaryResponse::fromEntity));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public UserProfileResponse getUserDetailForManager(Long userId) {
+        User user = findUserForManagerOrThrow(userId);
+        return UserProfileResponse.fromEntity(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<AddressResponse> getUserAddressesForManager(Long userId, Pageable pageable) {
+        findUserForManagerOrThrow(userId);
+        Page<CustomerAddress> page = customerAddressRepository
+                .findByCustomerIdAndIsDeletedFalseOrderByIsDefaultDescCreatedAtDesc(userId, pageable);
+        return PageResponse.from(page.map(AddressResponse::fromEntity));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ManagerOrderSummaryResponse> getUserOrdersForManager(Long userId, Pageable pageable) {
+        findUserForManagerOrThrow(userId);
+        Page<Order> page = orderRepository
+                .findByCustomerIdAndIsDeletedFalseOrderByCreatedAtDesc(userId, pageable);
+        return PageResponse.from(page.map(ManagerOrderSummaryResponse::fromEntity));
+    }
+
     // -------------------------------------------------------------------------
     // Helper methods
     // -------------------------------------------------------------------------
+
+    /**
+     * Tìm user theo ID dành cho Quản lý (chặn truy cập tài khoản ADMIN).
+     *
+     * @param userId ID người dùng
+     * @return User entity hợp lệ (CUSTOMER hoặc MANAGER)
+     */
+    private User findUserForManagerOrThrow(Long userId) {
+        User user = findUserOrThrow(userId);
+        if (user.getRole() != null && user.getRole().getRoleCode() == RoleCode.ADMIN) {
+            throw new UnauthorizedOperationException("Quản lý không có quyền thao tác với tài khoản Quản trị viên.");
+        }
+        return user;
+    }
 
     /**
      * Tìm user theo ID (kể cả LOCKED), ném exception nếu không tìm thấy hoặc đã xóa

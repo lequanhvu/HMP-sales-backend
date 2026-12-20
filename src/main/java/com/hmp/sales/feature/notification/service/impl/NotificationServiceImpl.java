@@ -10,11 +10,13 @@ import com.hmp.sales.feature.notification.entity.NotificationType;
 import com.hmp.sales.feature.notification.event.OrderStatusChangedEvent;
 import com.hmp.sales.feature.notification.external.ExternalNotificationProvider;
 import com.hmp.sales.feature.notification.repository.NotificationRepository;
+import com.hmp.sales.feature.notification.service.NotificationPlatformService;
 import com.hmp.sales.feature.notification.service.NotificationService;
 import com.hmp.sales.feature.order.entity.OrderStatus;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Triển khai nghiệp vụ của {@link NotificationService}.
@@ -37,22 +42,38 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
     private final List<ExternalNotificationProvider> externalProviders;
+    private final NotificationPlatformService notificationPlatformService;
 
     /**
      * Khởi tạo NotificationServiceImpl với các dependencies cần thiết.
      *
-     * @param notificationRepository repository quản lý Notification
-     * @param userRepository         repository quản lý User
-     * @param externalProviders      danh sách các nhà cung cấp thông báo ngoại vi
+     * @param notificationRepository      repository quản lý Notification
+     * @param userRepository              repository quản lý User
+     * @param externalProviders           danh sách các nhà cung cấp thông báo ngoại vi
+     * @param notificationPlatformService service kiểm tra trạng thái bật/tắt kênh thông báo
+     */
+    @Autowired
+    public NotificationServiceImpl(
+            NotificationRepository notificationRepository,
+            UserRepository userRepository,
+            List<ExternalNotificationProvider> externalProviders,
+            @Autowired(required = false) NotificationPlatformService notificationPlatformService
+    ) {
+        this.notificationRepository = notificationRepository;
+        this.userRepository = userRepository;
+        this.externalProviders = externalProviders;
+        this.notificationPlatformService = notificationPlatformService;
+    }
+
+    /**
+     * Constructor tương thích ngược cho unit test cũ.
      */
     public NotificationServiceImpl(
             NotificationRepository notificationRepository,
             UserRepository userRepository,
             List<ExternalNotificationProvider> externalProviders
     ) {
-        this.notificationRepository = notificationRepository;
-        this.userRepository = userRepository;
-        this.externalProviders = externalProviders;
+        this(notificationRepository, userRepository, externalProviders, null);
     }
 
     @Override
@@ -201,19 +222,73 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     /**
-     * Điều phối gửi thông báo qua các nhà cung cấp bên ngoài (Zalo, Email, SMS).
+     * Điều phối gửi thông báo qua các nhà cung cấp bên ngoài (Zalo, SMS, Email).
+     * <p>
+     * Quy tắc ưu tiên:
+     * <ul>
+     *   <li>Nhóm Zalo &amp; SMS: nếu cả 2 cùng bật thì ưu tiên gửi Zalo trước; chỉ fallback sang SMS khi Zalo thất bại (ví dụ chưa đăng ký Zalo). Nếu chỉ bật 1 kênh thì chỉ gửi qua kênh đó.</li>
+     *   <li>Nhóm Email: hoạt động độc lập, bật thì gửi, tắt thì bỏ qua.</li>
+     * </ul>
      */
     private void dispatchExternal(Long userId, String title, String message, NotificationType type) {
         if (externalProviders == null || externalProviders.isEmpty()) {
             return;
         }
-        for (ExternalNotificationProvider provider : externalProviders) {
-            try {
-                provider.send(userId, title, message, type);
-            } catch (Exception ex) {
-                log.error("Nhà cung cấp thông báo ngoại vi {} thất bại cho userId={}",
-                        provider.getClass().getSimpleName(), userId, ex);
+
+        if (notificationPlatformService == null) {
+            for (ExternalNotificationProvider provider : externalProviders) {
+                trySend(provider, userId, title, message, type);
             }
+            return;
+        }
+
+        Map<String, ExternalNotificationProvider> providerMap = externalProviders.stream()
+                .collect(Collectors.toMap(
+                        p -> p.channelCode().toUpperCase(),
+                        Function.identity(),
+                        (first, second) -> first));
+
+        boolean zaloEnabled = notificationPlatformService.isPlatformEnabled("ZALO");
+        boolean smsEnabled = notificationPlatformService.isPlatformEnabled("SMS");
+        boolean emailEnabled = notificationPlatformService.isPlatformEnabled("EMAIL");
+
+        if (zaloEnabled && smsEnabled) {
+            ExternalNotificationProvider zaloProvider = providerMap.get("ZALO");
+            boolean zaloSent = zaloProvider != null && trySend(zaloProvider, userId, title, message, type);
+            if (!zaloSent) {
+                ExternalNotificationProvider smsProvider = providerMap.get("SMS");
+                if (smsProvider != null) {
+                    trySend(smsProvider, userId, title, message, type);
+                }
+            }
+        } else if (zaloEnabled) {
+            ExternalNotificationProvider zaloProvider = providerMap.get("ZALO");
+            if (zaloProvider != null) {
+                trySend(zaloProvider, userId, title, message, type);
+            }
+        } else if (smsEnabled) {
+            ExternalNotificationProvider smsProvider = providerMap.get("SMS");
+            if (smsProvider != null) {
+                trySend(smsProvider, userId, title, message, type);
+            }
+        }
+
+        if (emailEnabled) {
+            ExternalNotificationProvider emailProvider = providerMap.get("EMAIL");
+            if (emailProvider != null) {
+                trySend(emailProvider, userId, title, message, type);
+            }
+        }
+    }
+
+    private boolean trySend(ExternalNotificationProvider provider, Long userId, String title, String message, NotificationType type) {
+        try {
+            provider.send(userId, title, message, type);
+            return true;
+        } catch (Exception ex) {
+            log.error("Nhà cung cấp thông báo ngoại vi {} thất bại cho userId={}: {}",
+                    provider.getClass().getSimpleName(), userId, ex.getMessage());
+            return false;
         }
     }
 }

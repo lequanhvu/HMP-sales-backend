@@ -2,12 +2,16 @@ package com.hmp.sales.feature.otp.controller;
 
 import com.hmp.sales.common.response.ApiSuccessResponse;
 import com.hmp.sales.common.util.SecurityUtils;
+import com.hmp.sales.feature.notification.service.NotificationPlatformService;
+import com.hmp.sales.feature.otp.dto.OtpConfigResponse;
 import com.hmp.sales.feature.otp.dto.OtpRequest;
 import com.hmp.sales.feature.otp.dto.OtpVerifyRequest;
 import com.hmp.sales.feature.otp.dto.OtpVerifyResponse;
 import com.hmp.sales.feature.otp.service.PhoneOtpService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,14 +34,41 @@ import org.springframework.security.core.Authentication;
 public class OtpController {
 
     private final PhoneOtpService phoneOtpService;
+    private final NotificationPlatformService notificationPlatformService;
 
     /**
-     * Khởi tạo controller với interface {@link PhoneOtpService}.
+     * Khởi tạo controller với {@link PhoneOtpService} và {@link NotificationPlatformService}.
      *
-     * @param phoneOtpService interface dịch vụ OTP (không inject concrete class)
+     * @param phoneOtpService             dịch vụ OTP
+     * @param notificationPlatformService dịch vụ kiểm tra trạng thái kênh SMS
+     */
+    @Autowired
+    public OtpController(
+            PhoneOtpService phoneOtpService,
+            @Autowired(required = false) NotificationPlatformService notificationPlatformService) {
+        this.phoneOtpService = phoneOtpService;
+        this.notificationPlatformService = notificationPlatformService;
+    }
+
+    /**
+     * Constructor tương thích cho unit test cũ.
+     *
+     * @param phoneOtpService dịch vụ OTP
      */
     public OtpController(PhoneOtpService phoneOtpService) {
-        this.phoneOtpService = phoneOtpService;
+        this(phoneOtpService, null);
+    }
+
+    /**
+     * Kiểm tra hệ thống có đang yêu cầu xác thực OTP khi lưu số điện thoại hay không.
+     *
+     * @return {@link OtpConfigResponse} chứa cờ {@code otpRequired}
+     */
+    @GetMapping("/config")
+    public ResponseEntity<ApiSuccessResponse<OtpConfigResponse>> getOtpConfig() {
+        boolean otpRequired = notificationPlatformService == null
+                || notificationPlatformService.isPlatformEnabled("SMS");
+        return ResponseEntity.ok(ApiSuccessResponse.success(new OtpConfigResponse(otpRequired)));
     }
 
     /**

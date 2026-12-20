@@ -8,6 +8,7 @@ import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.common.util.DateUtils;
 import com.hmp.sales.feature.delivery.service.DeliveryService;
 import com.hmp.sales.feature.notification.event.OrderStatusChangedEvent;
+import com.hmp.sales.feature.notification.service.NotificationPlatformService;
 import com.hmp.sales.feature.order.dto.CancelOrderRequest;
 import com.hmp.sales.feature.order.dto.CreateOrderRequest;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
@@ -90,9 +91,10 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     private final PermissionEvaluationService permissionEvaluationService;
     private final ApplicationEventPublisher eventPublisher;
     private final DeliveryService deliveryService;
+    private final NotificationPlatformService notificationPlatformService;
 
     /**
-     * Khởi tạo service với đầy đủ dependencies bao gồm DeliveryService.
+     * Khởi tạo service với đầy đủ dependencies bao gồm DeliveryService và NotificationPlatformService.
      */
     @Autowired
     public CustomerOrderServiceImpl(
@@ -111,7 +113,8 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             CustomerAddressRepository customerAddressRepository,
             PermissionEvaluationService permissionEvaluationService,
             ApplicationEventPublisher eventPublisher,
-            DeliveryService deliveryService) {
+            DeliveryService deliveryService,
+            @Autowired(required = false) NotificationPlatformService notificationPlatformService) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.orderStatusHistoryRepository = orderStatusHistoryRepository;
@@ -128,6 +131,33 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         this.permissionEvaluationService = permissionEvaluationService;
         this.eventPublisher = eventPublisher;
         this.deliveryService = deliveryService;
+        this.notificationPlatformService = notificationPlatformService;
+    }
+
+    /**
+     * Constructor tương thích ngược 16 tham số cho các bài test cũ.
+     */
+    public CustomerOrderServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            OrderStatusHistoryRepository orderStatusHistoryRepository,
+            UserRepository userRepository,
+            ProductRepository productRepository,
+            ProductVariantRepository productVariantRepository,
+            ColorRepository colorRepository,
+            UnitRepository unitRepository,
+            ProductColorRepository productColorRepository,
+            ProductPriceRepository productPriceRepository,
+            PhoneOtpService phoneOtpService,
+            SystemSettingService systemSettingService,
+            CustomerAddressRepository customerAddressRepository,
+            PermissionEvaluationService permissionEvaluationService,
+            ApplicationEventPublisher eventPublisher,
+            DeliveryService deliveryService) {
+        this(orderRepository, orderItemRepository, orderStatusHistoryRepository, userRepository,
+                productRepository, productVariantRepository, colorRepository, unitRepository,
+                productColorRepository, productPriceRepository, phoneOtpService, systemSettingService,
+                customerAddressRepository, permissionEvaluationService, eventPublisher, deliveryService, null);
     }
 
     /**
@@ -152,7 +182,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         this(orderRepository, orderItemRepository, orderStatusHistoryRepository, userRepository,
                 productRepository, productVariantRepository, colorRepository, unitRepository,
                 productColorRepository, productPriceRepository, phoneOtpService, systemSettingService,
-                customerAddressRepository, permissionEvaluationService, eventPublisher, null);
+                customerAddressRepository, permissionEvaluationService, eventPublisher, null, null);
     }
 
     /**
@@ -436,6 +466,14 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     }
 
     private void validatePhoneOtp(User customer, String phone) {
+        boolean otpRequired = notificationPlatformService == null
+                || notificationPlatformService.isPlatformEnabled("SMS");
+        if (!otpRequired) {
+            if (phone == null || !phone.trim().matches("^0\\d{9}$")) {
+                throw new BusinessRuleException("Số điện thoại nhận hàng phải gồm 10 chữ số và bắt đầu bằng số 0.");
+            }
+            return;
+        }
         boolean isPhoneMatched = customer.getPhone() != null && customer.getPhone().equals(phone);
         boolean isOtpVerified = phoneOtpService.isVerified(phone);
 
