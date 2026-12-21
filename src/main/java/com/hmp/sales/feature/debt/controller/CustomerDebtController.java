@@ -6,6 +6,7 @@ import com.hmp.sales.common.util.PaginationUtils;
 import com.hmp.sales.common.util.SecurityUtils;
 import com.hmp.sales.config.AppProperties;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
+import com.hmp.sales.feature.debt.dto.DebtStatsResponse;
 import com.hmp.sales.feature.debt.dto.DebtSummaryResponse;
 import com.hmp.sales.feature.debt.service.DebtService;
 import org.springframework.data.domain.PageRequest;
@@ -73,6 +74,30 @@ public class CustomerDebtController {
         PageResponse<DebtSummaryResponse> result = debtService.getMyDebts(
                 customerId, orderId, isCompleted, updatedFrom, updatedTo, pageable);
         return ResponseEntity.ok(ApiSuccessResponse.success("Lấy danh sách công nợ thành công.", result));
+    }
+
+    /**
+     * Lấy thống kê tổng hợp công nợ của khách hàng đang đăng nhập theo bộ lọc hiện tại.
+     *
+     * @param orderId        lọc theo mã đơn hàng (tùy chọn)
+     * @param isCompleted    lọc theo trạng thái tất toán (tùy chọn)
+     * @param updatedFrom    lọc theo ngày cập nhật từ (YYYY-MM-DD)
+     * @param updatedTo      lọc theo ngày cập nhật đến (YYYY-MM-DD)
+     * @param authentication thông tin xác thực khách hàng
+     * @return thống kê tổng hợp công nợ khớp bộ lọc
+     */
+    @GetMapping("/stats")
+    public ResponseEntity<ApiSuccessResponse<DebtStatsResponse>> getMyDebtStats(
+            @RequestParam(required = false) Long orderId,
+            @RequestParam(required = false) Boolean isCompleted,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate updatedFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate updatedTo,
+            Authentication authentication
+    ) {
+        Long customerId = SecurityUtils.extractUserId(authentication);
+        DebtStatsResponse result = debtService.getMyDebtStats(
+                customerId, orderId, isCompleted, updatedFrom, updatedTo);
+        return ResponseEntity.ok(ApiSuccessResponse.success("Lấy thống kê công nợ thành công.", result));
     }
 
     /**

@@ -4634,8 +4634,9 @@ GET /api/v1/delivery/store-info
     "storeAddress": "Thôn Liễn Sơn, Huyện Lập Thạch, Tỉnh Vĩnh Phúc",
     "storeLatitude": 21.352410,
     "storeLongitude": 105.541280,
-    "maxDeliveryRadiusKm": 25.0,
-    "storeHotline": "0987654321"
+    "maxRadiusKm": 25.0,
+    "storeHotline": "0987654321",
+    "goongMaptilesKey": "your-goong-maptiles-key"
   },
   "message": "Lấy thông tin cửa hàng thành công",
   "timestamp": "2026-11-27T02:00:00"
@@ -4683,6 +4684,84 @@ GET /api/v1/delivery/check-distance?lat=21.360000&lng=105.550000
   },
   "message": "Kiểm tra khoảng cách giao hàng thành công",
   "timestamp": "2026-11-27T02:00:00"
+}
+```
+
+## 17.7.3 Goong Place Autocomplete (Backend Proxy)
+
+Public API proxying Goong Place Autocomplete (`GOONG_API_KEY` hidden on server, biased around store coordinates, protected by Redis IP rate limiting).
+
+```http
+GET /api/v1/delivery/places/autocomplete?input=Cho%20Thai%20Giang&sessionToken=550e8400-e29b-41d4-a716-446655440000
+```
+
+### Success response — 200
+
+```json
+{
+  "statusCode": 200,
+  "data": [
+    {
+      "placeId": "place_id_example",
+      "description": "Chợ Thái Giang, Xã Thái Giang, Huyện Thái Thụy, Thái Bình",
+      "mainText": "Chợ Thái Giang",
+      "secondaryText": "Xã Thái Giang, Huyện Thái Thụy, Thái Bình"
+    }
+  ],
+  "message": "Gợi ý địa điểm thành công",
+  "timestamp": "2026-12-22T00:00:00"
+}
+```
+
+## 17.7.4 Goong Place Detail (Backend Proxy + 24h Redis Cache)
+
+```http
+GET /api/v1/delivery/places/detail?placeId=place_id_example&sessionToken=550e8400-e29b-41d4-a716-446655440000
+```
+
+### Success response — 200
+
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "placeId": "place_id_example",
+    "address": "Chợ Thái Giang, Xã Thái Giang, Huyện Thái Thụy, Thái Bình",
+    "lat": 20.53916,
+    "lng": 106.51688,
+    "fallbackLevel": "NONE",
+    "landmarkHint": null,
+    "fallback": false
+  },
+  "message": "Tra cứu chi tiết địa điểm thành công",
+  "timestamp": "2026-12-22T00:00:00"
+}
+```
+
+## 17.7.5 Goong Multi-Tier Forward Geocode (Backend Proxy + 24h Redis Cache)
+
+Resolves full rural address (`address` + `ward` + `district` + `province`) with automatic fallback to `WARD` or `DISTRICT` center when deep village landmarks are not yet indexed.
+
+```http
+GET /api/v1/delivery/geocode?address=Xom%204&ward=Xa%20Thai%20Giang&district=Huyen%20Thai%20Thuy&province=Thai%20Binh
+```
+
+### Success response — 200
+
+```json
+{
+  "statusCode": 200,
+  "data": {
+    "placeId": "ward_thai_giang",
+    "address": "Xã Thái Giang, Huyện Thái Thụy, Tỉnh Thái Bình",
+    "lat": 20.5385,
+    "lng": 106.5155,
+    "fallbackLevel": "WARD",
+    "landmarkHint": "Xóm 4",
+    "fallback": true
+  },
+  "message": "Định vị địa chỉ thành công",
+  "timestamp": "2026-12-22T00:00:00"
 }
 ```
 
@@ -4936,3 +5015,63 @@ Orders and order items are stored and processed directly in PostgreSQL without a
 - `GET /api/v1/debts?orderId=&isCompleted=&updatedFrom=&updatedTo=&page=0&size=20` (quyền `DEBT_VIEW_OWN`, luôn lọc cứng theo `customerId` từ JWT)
 - `GET /api/v1/debts/{debtId}` (quyền `DEBT_VIEW_OWN`, trả 403 nếu xem công nợ của khách khác)
 - `GET /api/v1/debts/order/{orderId}` (quyền `DEBT_VIEW_OWN`, tra cứu công nợ theo đơn hàng của chính khách hàng, trả 403 nếu đơn hàng/công nợ thuộc khách hàng khác)
+
+
+## 25.6 Debt statistics by filter
+- `GET /api/v1/manager/debts/stats?keyword=&orderId=&isCompleted=&updatedFrom=&updatedTo=` (quyền `DEBT_VIEW_ALL`)
+- `GET /api/v1/debts/stats?orderId=&isCompleted=&updatedFrom=&updatedTo=` (quyền `DEBT_VIEW_OWN`, luôn lọc theo `customerId` từ JWT)
+- Response `data`:
+```json
+{
+  "totalDebts": 12,
+  "pendingDebts": 8,
+  "completedDebts": 4,
+  "totalRemainingAmount": 45000000
+}
+```
+
+## 11.8 Manager order statistics by filter
+`GET /api/v1/manager/orders/stats?orderId=&dateFrom=&dateTo=&customerName=&customerPhone=&customerEmail=&status=` (quyền `ORDER_VIEW_ALL`)
+- Response `data` (`totalAmount` tự động loại trừ các đơn có `status = CANCELLED`):
+```json
+{
+  "totalOrders": 25,
+  "pendingOrders": 5,
+  "completedOrders": 14,
+  "totalAmount": 320000000
+}
+```
+
+## 26. Dashboard Overview (Admin & Manager)
+- `GET /api/v1/admin/dashboard/overview` (quyền `ADMIN_DASHBOARD_VIEW`)
+- `GET /api/v1/manager/dashboard/overview` (quyền `MANAGER_DASHBOARD_VIEW`, trường `activeUsersCount` chỉ tính `CUSTOMER` & `MANAGER`)
+- Response `data`:
+```json
+{
+  "activeProductsCount": 18,
+  "currentMonthOrdersCount": 42,
+  "activeUsersCount": 120,
+  "currentYearUncompletedDebtsCount": 9,
+  "currentYear": 2026,
+  "monthlyOrders": [
+    { "month": 1, "orderCount": 10 }
+  ],
+  "todayOrders": {
+    "total": 6,
+    "pending": 2,
+    "confirmed": 1,
+    "processing": 1,
+    "shipping": 1,
+    "completed": 1,
+    "cancelled": 0
+  },
+  "recentCustomers": [
+    {
+      "userId": 101,
+      "fullName": "Nguyễn Văn A",
+      "createdAt": "2026-12-21T10:15:30Z",
+      "status": "ACTIVE"
+    }
+  ]
+}
+```

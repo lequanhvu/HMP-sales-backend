@@ -2,12 +2,14 @@ package com.hmp.sales.feature.delivery.service.impl;
 
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.util.GeoUtils;
+import com.hmp.sales.config.AppProperties;
 import com.hmp.sales.feature.delivery.dto.DeliveryDistanceResponse;
 import com.hmp.sales.feature.delivery.dto.StoreInfoResponse;
 import com.hmp.sales.feature.delivery.service.DeliveryService;
 import com.hmp.sales.feature.setting.service.SystemSettingService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,9 +32,16 @@ public class DeliveryServiceImpl implements DeliveryService {
     private static final String DEFAULT_HOTLINE = "0987654321";
 
     private final SystemSettingService systemSettingService;
+    private final AppProperties appProperties;
+
+    @Autowired
+    public DeliveryServiceImpl(SystemSettingService systemSettingService, AppProperties appProperties) {
+        this.systemSettingService = systemSettingService;
+        this.appProperties = appProperties;
+    }
 
     public DeliveryServiceImpl(SystemSettingService systemSettingService) {
-        this.systemSettingService = systemSettingService;
+        this(systemSettingService, null);
     }
 
     /**
@@ -40,13 +49,17 @@ public class DeliveryServiceImpl implements DeliveryService {
      */
     @Override
     public StoreInfoResponse getStoreInfo() {
+        String maptilesKey = (appProperties != null && appProperties.goong() != null)
+                ? appProperties.goong().maptilesKey()
+                : "";
         return new StoreInfoResponse(
                 getStoreName(),
                 getStoreAddress(),
                 getStoreLatitude(),
                 getStoreLongitude(),
                 getMaxRadiusKm(),
-                getStoreHotline()
+                getStoreHotline(),
+                maptilesKey != null ? maptilesKey.trim() : ""
         );
     }
 

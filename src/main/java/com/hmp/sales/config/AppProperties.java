@@ -16,7 +16,8 @@ public record AppProperties(
     ProductProperties product,
     NotificationProperties notification,
     StorageProperties storage,
-    SmsProperties sms
+    SmsProperties sms,
+    GoongProperties goong
 ) {
     @ConstructorBinding
     public AppProperties {
@@ -38,6 +39,9 @@ public record AppProperties(
         if (sms == null) {
             sms = new SmsProperties(false, "esms", "", "", "", 5);
         }
+        if (goong == null) {
+            goong = new GoongProperties(true, "", "", "https://rsapi.goong.io", 24, 30);
+        }
     }
 
     public AppProperties(
@@ -48,7 +52,7 @@ public record AppProperties(
         PaginationProperties pagination,
         ProductProperties product
     ) {
-        this(jwt, otp, order, cors, pagination, product, null, null, null);
+        this(jwt, otp, order, cors, pagination, product, null, null, null, null);
     }
 
     public AppProperties(
@@ -60,7 +64,7 @@ public record AppProperties(
         ProductProperties product,
         NotificationProperties notification
     ) {
-        this(jwt, otp, order, cors, pagination, product, notification, null, null);
+        this(jwt, otp, order, cors, pagination, product, notification, null, null, null);
     }
 
     public AppProperties(
@@ -73,7 +77,21 @@ public record AppProperties(
         NotificationProperties notification,
         StorageProperties storage
     ) {
-        this(jwt, otp, order, cors, pagination, product, notification, storage, null);
+        this(jwt, otp, order, cors, pagination, product, notification, storage, null, null);
+    }
+
+    public AppProperties(
+        JwtProperties jwt,
+        OtpProperties otp,
+        OrderProperties order,
+        CorsProperties cors,
+        PaginationProperties pagination,
+        ProductProperties product,
+        NotificationProperties notification,
+        StorageProperties storage,
+        SmsProperties sms
+    ) {
+        this(jwt, otp, order, cors, pagination, product, notification, storage, sms, null);
     }
 
     public record JwtProperties(
@@ -205,6 +223,23 @@ public record AppProperties(
             if (maxDailyPerPhone <= 0) {
                 maxDailyPerPhone = 5;
             }
+        }
+    }
+
+    public record GoongProperties(
+        boolean enabled,
+        String maptilesKey,
+        String apiKey,
+        String baseUrl,
+        int cacheTtlHours,
+        int rateLimitPerMinute
+    ) {
+        public GoongProperties {
+            if (maptilesKey == null) maptilesKey = "";
+            if (apiKey == null) apiKey = "";
+            if (baseUrl == null || baseUrl.isBlank()) baseUrl = "https://rsapi.goong.io";
+            if (cacheTtlHours <= 0) cacheTtlHours = 24;
+            if (rateLimitPerMinute <= 0) rateLimitPerMinute = 30;
         }
     }
 }

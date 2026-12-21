@@ -11,6 +11,7 @@ import com.hmp.sales.feature.debt.dto.CreateDebtRequest;
 import com.hmp.sales.feature.debt.dto.DebtAuditSnapshot;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
 import com.hmp.sales.feature.debt.dto.DebtPaymentResponse;
+import com.hmp.sales.feature.debt.dto.DebtStatsResponse;
 import com.hmp.sales.feature.debt.dto.DebtSummaryResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
 import com.hmp.sales.feature.debt.dto.UpdateDebtPaymentRequest;
@@ -187,6 +188,24 @@ public class DebtServiceImpl implements DebtService {
                 keyword, orderId, isCompleted, updatedFrom, updatedTo);
         Page<CustomerDebt> page = customerDebtRepository.findAll(spec, pageable);
         return PageResponse.from(page.map(DebtSummaryResponse::fromEntity));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public DebtStatsResponse getManagerDebtStats(
+            String keyword,
+            Long orderId,
+            Boolean isCompleted,
+            LocalDate updatedFrom,
+            LocalDate updatedTo
+    ) {
+        DateUtils.validateDateRange(updatedFrom, updatedTo);
+        Specification<CustomerDebt> spec = CustomerDebtSpecification.forManager(
+                keyword, orderId, isCompleted, updatedFrom, updatedTo);
+        return customerDebtRepository.computeStats(spec);
     }
 
     /**
@@ -397,6 +416,24 @@ public class DebtServiceImpl implements DebtService {
                 customerId, orderId, isCompleted, updatedFrom, updatedTo);
         Page<CustomerDebt> page = customerDebtRepository.findAll(spec, pageable);
         return PageResponse.from(page.map(DebtSummaryResponse::fromEntity));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public DebtStatsResponse getMyDebtStats(
+            Long customerId,
+            Long orderId,
+            Boolean isCompleted,
+            LocalDate updatedFrom,
+            LocalDate updatedTo
+    ) {
+        DateUtils.validateDateRange(updatedFrom, updatedTo);
+        Specification<CustomerDebt> spec = CustomerDebtSpecification.forCustomer(
+                customerId, orderId, isCompleted, updatedFrom, updatedTo);
+        return customerDebtRepository.computeStats(spec);
     }
 
     /**

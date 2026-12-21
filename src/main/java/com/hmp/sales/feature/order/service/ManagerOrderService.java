@@ -5,6 +5,7 @@ import com.hmp.sales.feature.order.dto.CalculateOrderRequest;
 import com.hmp.sales.feature.order.dto.CancelOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerCreateOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
+import com.hmp.sales.feature.order.dto.ManagerOrderStatsResponse;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.UpdateOrderStatusRequest;
@@ -23,6 +24,14 @@ public interface ManagerOrderService {
      * @return danh sách tóm tắt đơn hàng đóng gói trong {@link PageResponse}
      */
     PageResponse<ManagerOrderSummaryResponse> getAllOrders(ManagerOrderFilterRequest filter, Pageable pageable);
+
+    /**
+     * Tính thống kê tổng hợp đơn hàng theo bộ lọc hiện tại (không tính tiền đơn hàng đã hủy).
+     *
+     * @param filter bộ lọc theo ngày, trạng thái, tên, số điện thoại, email, mã đơn
+     * @return {@link ManagerOrderStatsResponse} chứa 4 chỉ số thống kê khớp bộ lọc
+     */
+    ManagerOrderStatsResponse getOrderStats(ManagerOrderFilterRequest filter);
 
     /**
      * Xem thông tin chi tiết một đơn hàng bất kỳ trong hệ thống.

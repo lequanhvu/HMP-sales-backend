@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -16,7 +17,10 @@ import java.util.Optional;
  * Repository truy vấn bảng {@code customer_debts}.
  */
 @Repository
-public interface CustomerDebtRepository extends JpaRepository<CustomerDebt, Long>, JpaSpecificationExecutor<CustomerDebt> {
+public interface CustomerDebtRepository extends
+        JpaRepository<CustomerDebt, Long>,
+        JpaSpecificationExecutor<CustomerDebt>,
+        CustomerDebtRepositoryCustom {
 
     /**
      * Kiểm tra đơn hàng đã có bản ghi công nợ chưa bị xóa mềm hay chưa.
@@ -52,4 +56,14 @@ public interface CustomerDebtRepository extends JpaRepository<CustomerDebt, Long
      */
     @Query("SELECT d FROM CustomerDebt d JOIN FETCH d.order WHERE d.order.id IN :orderIds AND d.isDeleted = false")
     List<CustomerDebt> findByOrderIdInAndIsDeletedFalse(@Param("orderIds") Collection<Long> orderIds);
+
+    /**
+     * Đếm số công nợ chưa tất toán được tạo trong khoảng thời gian [start, end).
+     *
+     * @param start mốc bắt đầu (inclusive)
+     * @param end   mốc kết thúc (exclusive)
+     * @return số lượng công nợ chưa tất toán
+     */
+    long countByIsCompletedFalseAndIsDeletedFalseAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            Instant start, Instant end);
 }

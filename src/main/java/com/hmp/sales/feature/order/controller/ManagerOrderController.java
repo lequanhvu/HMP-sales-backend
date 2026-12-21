@@ -9,6 +9,7 @@ import com.hmp.sales.feature.order.dto.CalculateOrderRequest;
 import com.hmp.sales.feature.order.dto.CancelOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerCreateOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
+import com.hmp.sales.feature.order.dto.ManagerOrderStatsResponse;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.UpdateOrderStatusRequest;
@@ -90,6 +91,34 @@ public class ManagerOrderController {
 
         PageResponse<ManagerOrderSummaryResponse> result = managerOrderService.getAllOrders(filter, pageable);
         return ResponseEntity.ok(ApiSuccessResponse.success("Lấy danh sách đơn hàng thành công.", result));
+    }
+
+    /**
+     * Lấy thống kê tổng hợp đơn hàng theo bộ lọc hiện tại (không tính tiền đơn đã hủy).
+     *
+     * @param dateFrom      lọc đơn hàng tạo từ ngày (YYYY-MM-DD)
+     * @param dateTo        lọc đơn hàng tạo đến ngày (YYYY-MM-DD)
+     * @param customerName  tìm kiếm theo họ tên khách hàng
+     * @param customerPhone tìm kiếm theo số điện thoại
+     * @param customerEmail tìm kiếm theo email
+     * @param status        lọc theo trạng thái đơn hàng
+     * @param orderId       lọc theo mã đơn hàng
+     * @return {@link ManagerOrderStatsResponse} chứa 4 chỉ số thống kê khớp bộ lọc
+     */
+    @GetMapping("/stats")
+    public ResponseEntity<ApiSuccessResponse<ManagerOrderStatsResponse>> getOrderStats(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @RequestParam(required = false) String customerName,
+            @RequestParam(required = false) String customerPhone,
+            @RequestParam(required = false) String customerEmail,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) Long orderId
+    ) {
+        ManagerOrderFilterRequest filter = new ManagerOrderFilterRequest(
+                dateFrom, dateTo, customerName, customerPhone, customerEmail, status, orderId);
+        ManagerOrderStatsResponse result = managerOrderService.getOrderStats(filter);
+        return ResponseEntity.ok(ApiSuccessResponse.success("Lấy thống kê đơn hàng thành công.", result));
     }
 
     /**

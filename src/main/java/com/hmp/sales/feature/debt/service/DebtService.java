@@ -3,6 +3,7 @@ package com.hmp.sales.feature.debt.service;
 import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.feature.debt.dto.CreateDebtRequest;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
+import com.hmp.sales.feature.debt.dto.DebtStatsResponse;
 import com.hmp.sales.feature.debt.dto.DebtSummaryResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
 import com.hmp.sales.feature.debt.dto.UpdateDebtPaymentRequest;
@@ -128,4 +129,40 @@ public interface DebtService {
      * @return chi tiết công nợ
      */
     DebtDetailResponse getMyDebtByOrderId(Long customerId, Long orderId);
+
+    /**
+     * Tính thống kê tổng hợp công nợ toàn hệ thống theo bộ lọc hiện tại (dành cho Admin / Manager).
+     *
+     * @param keyword     từ khóa tìm kiếm (tên, SĐT, mã đơn)
+     * @param orderId     lọc theo mã đơn hàng
+     * @param isCompleted lọc theo trạng thái tất toán
+     * @param updatedFrom lọc theo ngày cập nhật từ (tùy chọn)
+     * @param updatedTo   lọc theo ngày cập nhật đến (tùy chọn)
+     * @return thống kê tổng hợp công nợ khớp bộ lọc
+     */
+    DebtStatsResponse getManagerDebtStats(
+            String keyword,
+            Long orderId,
+            Boolean isCompleted,
+            LocalDate updatedFrom,
+            LocalDate updatedTo
+    );
+
+    /**
+     * Tính thống kê tổng hợp công nợ của chính khách hàng theo bộ lọc hiện tại.
+     *
+     * @param customerId  ID khách hàng đang đăng nhập
+     * @param orderId     lọc theo mã đơn hàng (tùy chọn)
+     * @param isCompleted lọc theo trạng thái tất toán (tùy chọn)
+     * @param updatedFrom lọc theo ngày cập nhật từ (tùy chọn)
+     * @param updatedTo   lọc theo ngày cập nhật đến (tùy chọn)
+     * @return thống kê tổng hợp công nợ khớp bộ lọc
+     */
+    DebtStatsResponse getMyDebtStats(
+            Long customerId,
+            Long orderId,
+            Boolean isCompleted,
+            LocalDate updatedFrom,
+            LocalDate updatedTo
+    );
 }

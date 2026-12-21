@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-20 | By: @antigravity | Session: #33
+> Last updated: 2026-12-22 | By: @antigravity | Session: #34
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,17 @@
 ---
 
 ## Completed
+- ✅ **API Thống Kê Công Nợ, Đơn Hàng Theo Bộ Lọc & Phân Hệ Tổng Quan Dashboard (`feature/debt`, `feature/order`, `feature/dashboard`) (Session #34 - Completed)**:
+  - **Thống kê công nợ theo bộ lọc (`feature/debt`)**:
+    - Tạo [`DebtStatsResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/dto/DebtStatsResponse.java), [`CustomerDebtRepositoryCustom`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/repository/CustomerDebtRepositoryCustom.java) và [`CustomerDebtRepositoryImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/repository/CustomerDebtRepositoryImpl.java) tính tổng hợp `totalDebts`, `pendingDebts`, `completedDebts`, `totalRemainingAmount` theo đúng `CustomerDebtSpecification`.
+    - Bổ sung `GET /api/v1/manager/debts/stats` trong [`ManagerDebtController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/controller/ManagerDebtController.java) và `GET /api/v1/debts/stats` trong [`CustomerDebtController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/controller/CustomerDebtController.java).
+  - **Thống kê đơn hàng theo bộ lọc (`feature/order`)**:
+    - Tạo [`ManagerOrderStatsResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/ManagerOrderStatsResponse.java), [`OrderRepositoryCustom`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/repository/OrderRepositoryCustom.java) và [`OrderRepositoryImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/repository/OrderRepositoryImpl.java) tính `totalOrders`, `pendingOrders`, `completedOrders`, `totalAmount` (không tính đơn `CANCELLED`) theo `OrderSpecification.forManager`.
+    - Bổ sung `GET /api/v1/manager/orders/stats` trong [`ManagerOrderController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/controller/ManagerOrderController.java).
+  - **Phân hệ Dashboard Tổng quan (`feature/dashboard`)**:
+    - Tạo [`DashboardController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/dashboard/controller/DashboardController.java), [`DashboardService`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/dashboard/service/DashboardService.java), [`DashboardServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/dashboard/service/impl/DashboardServiceImpl.java), [`DashboardOverviewResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/dashboard/dto/DashboardOverviewResponse.java), [`MonthlyOrderCountResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/dashboard/dto/MonthlyOrderCountResponse.java), [`TodayOrderStatusSummaryResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/dashboard/dto/TodayOrderStatusSummaryResponse.java), [`RecentCustomerResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/dashboard/dto/RecentCustomerResponse.java) (Top 5 khách hàng đăng ký gần nhất) và [`feature/dashboard/CONTEXT.md`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/dashboard/CONTEXT.md).
+    - Khai báo quyền `ADMIN_DASHBOARD_VIEW` và `MANAGER_DASHBOARD_VIEW` trong [`DataInitializer`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/DataInitializer.java), cập nhật [`api-spec.md`](file:///d:/HMP/sales-backend/api-spec.md).
+  - **Kiểm thử**: Bổ sung [`DashboardServiceImplTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/dashboard/service/DashboardServiceImplTest.java), [`DashboardControllerTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/dashboard/controller/DashboardControllerTest.java), [`OrderAndDebtStatsTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/order/service/OrderAndDebtStatsTest.java) — **612/612 tests pass 100%**.
 - ✅ **Tạo Đơn Hàng Hộ Khách Hàng Cho Admin & Manager (`feature/order`, `feature/search`) (Session #33 - Completed)**:
   - **Cơ sở dữ liệu & Entity (`Order`)**:
     - Tạo migration [`V5__add_created_by_to_orders.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V5__add_created_by_to_orders.sql) bổ sung cột `created_by` vào bảng `orders` và backfill cho dữ liệu cũ.

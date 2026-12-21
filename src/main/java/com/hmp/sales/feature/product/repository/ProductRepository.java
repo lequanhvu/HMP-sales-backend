@@ -200,4 +200,12 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
      * @return số lượng sản phẩm chưa xóa trong tất cả danh mục
      */
     long countByCategoryIdInAndIsDeletedFalse(List<Long> categoryIds);
+
+    /**
+     * Đếm số lượng sản phẩm theo trạng thái và chưa bị xóa mềm.
+     *
+     * @param status trạng thái sản phẩm
+     * @return số lượng sản phẩm thỏa mãn
+     */
+    long countByStatusAndIsDeletedFalse(ProductStatus status);
 }

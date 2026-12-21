@@ -7,6 +7,7 @@ import com.hmp.sales.common.util.SecurityUtils;
 import com.hmp.sales.config.AppProperties;
 import com.hmp.sales.feature.debt.dto.CreateDebtRequest;
 import com.hmp.sales.feature.debt.dto.DebtDetailResponse;
+import com.hmp.sales.feature.debt.dto.DebtStatsResponse;
 import com.hmp.sales.feature.debt.dto.DebtSummaryResponse;
 import com.hmp.sales.feature.debt.dto.RecordDebtPaymentRequest;
 import com.hmp.sales.feature.debt.dto.UpdateDebtPaymentRequest;
@@ -118,6 +119,29 @@ public class ManagerDebtController {
         PageResponse<DebtSummaryResponse> result = debtService.getManagerDebts(
                 keyword, orderId, isCompleted, updatedFrom, updatedTo, pageable);
         return ResponseEntity.ok(ApiSuccessResponse.success("Lấy danh sách công nợ thành công.", result));
+    }
+
+    /**
+     * Lấy thống kê tổng hợp công nợ toàn hệ thống theo bộ lọc hiện tại.
+     *
+     * @param keyword     từ khóa tìm kiếm (tên khách hàng, SĐT, mã đơn)
+     * @param orderId     lọc theo mã đơn hàng
+     * @param isCompleted lọc theo trạng thái tất toán
+     * @param updatedFrom lọc theo ngày cập nhật từ (YYYY-MM-DD)
+     * @param updatedTo   lọc theo ngày cập nhật đến (YYYY-MM-DD)
+     * @return thống kê tổng hợp công nợ khớp bộ lọc
+     */
+    @GetMapping("/debts/stats")
+    public ResponseEntity<ApiSuccessResponse<DebtStatsResponse>> getManagerDebtStats(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long orderId,
+            @RequestParam(required = false) Boolean isCompleted,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate updatedFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate updatedTo
+    ) {
+        DebtStatsResponse result = debtService.getManagerDebtStats(
+                keyword, orderId, isCompleted, updatedFrom, updatedTo);
+        return ResponseEntity.ok(ApiSuccessResponse.success("Lấy thống kê công nợ thành công.", result));
     }
 
     /**

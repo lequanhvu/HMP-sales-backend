@@ -143,3 +143,18 @@ app:
       secret-key: ${R2_SECRET_KEY:}
       bucket-name: ${R2_BUCKET_NAME:}
       public-domain: ${R2_PUBLIC_DOMAIN:}
+
+  # Cấu hình Bản đồ & Định vị Địa chỉ Goong Map
+  goong:
+    # Bật/tắt gọi Goong REST API
+    enabled: ${GOONG_ENABLED:true}
+    # MapTiles Key dùng cho hiển thị bản đồ Vector phía trình duyệt (goongjs.accessToken)
+    maptiles-key: ${GOONG_MAPTILES_KEY:}
+    # REST API Key dùng cho Autocomplete / Place Detail / Geocode (giữ kín tại Backend, không lộ ra FE)
+    api-key: ${GOONG_API_KEY:}
+    # Đường dẫn gốc Goong REST API
+    base-url: ${GOONG_BASE_URL:https://rsapi.goong.io}
+    # Thời gian lưu cache kết quả Geocode / Place Detail trên Redis (giờ)
+    cache-ttl-hours: ${GOONG_CACHE_TTL_HOURS:24}
+    # Giới hạn số lượt gọi API tìm kiếm địa chỉ tối đa mỗi phút trên 1 IP (chống bot đốt quota)
+    rate-limit-per-minute: ${GOONG_RATE_LIMIT_PER_MINUTE:30}

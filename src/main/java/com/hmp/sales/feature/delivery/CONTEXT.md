@@ -12,18 +12,22 @@ Module `delivery` cung cấp các dịch vụ kiểm tra vị trí địa lý, t
      - `isWithinRadius(lat1, lon1, lat2, lon2, maxRadiusKm)`: So sánh trực tiếp khoảng cách tính được với bán kính cho phép.
 
 2. **DTOs:**
-   - `StoreInfoResponse`: Tên xưởng, địa chỉ, tọa độ tâm (latitude, longitude), bán kính phục vụ tối đa (km), số điện thoại hotline.
-   - `DeliveryDistanceResponse`: Khoảng cách tính toán (km), bán kính tối đa (km), trạng thái trong bán kính (`withinRadius`), thông tin liên hệ xưởng.
+   - `StoreInfoResponse`: Tên xưởng, địa chỉ, tọa độ tâm (`latitude`, `longitude`), bán kính phục vụ tối đa (`maxRadiusKm`), số điện thoại hotline, và `goongMaptilesKey` (khóa hiển thị bản đồ Vector Goong JS phía trình duyệt).
+   - `DeliveryDistanceResponse`: Khoảng cách tính toán (`distanceKm`), bán kính tối đa (`maxRadiusKm`), trạng thái cho phép (`allowed`), thông tin liên hệ xưởng.
+   - `GoongPlaceSuggestionResponse` & `GoongLocationResponse`: DTO phản hồi gợi ý địa danh (Autocomplete) và tọa độ định vị (Place Detail / Forward Geocode) kèm cấp độ fallback nông thôn (`NONE`, `WARD`, `DISTRICT`).
 
 3. **Services:**
    - `DeliveryService` / `DeliveryServiceImpl`:
-     - Đọc cấu hình động từ `system_settings`: `STORE_NAME`, `STORE_ADDRESS`, `STORE_LATITUDE`, `STORE_LONGITUDE`, `STORE_MAX_DELIVERY_RADIUS_KM`, `STORE_HOTLINE`.
-     - `getStoreInfo()`: Trả về thông tin xưởng công khai.
-     - `calculateDistanceToStore(customerLat, customerLng)`: Tính khoảng cách và trả về kết quả kiểm tra.
-     - `validateDeliveryLocation(customerLat, customerLng)`: Quăng ngoại lệ `BadRequestException` với thông điệp rõ ràng kèm hotline nếu vị trí nằm ngoài bán kính phục vụ.
+     - Đọc cấu hình động từ `system_settings`: `STORE_NAME`, `STORE_ADDRESS`, `STORE_LATITUDE`, `STORE_LONGITUDE`, `STORE_MAX_DELIVERY_RADIUS_KM`, `STORE_HOTLINE`, kết hợp `app.goong.maptiles-key`.
+     - `getStoreInfo()`: Trả về thông tin xưởng công khai kèm `goongMaptilesKey`.
+     - `checkDistance(customerLat, customerLng)` & `validateDeliveryLocation(customerLat, customerLng)`: Kiểm tra bán kính Haversine và chặn đặt hàng ngoài bán kính.
+   - `GoongMapService` / `GoongMapServiceImpl`:
+     - Proxy bảo mật `GOONG_API_KEY` tại máy chủ (tuyệt đối không lộ key ra Frontend), gọi `rsapi.goong.io` (`place/autocomplete`, `place/detail`, `geocode`) với bias quanh tâm đại lý.
+     - Bảo vệ quota bằng **Redis Cache 24h** (`goong:place:*`, `goong:geocode:*`) và **Redis IP Rate Limiting** (`goong:ratelimit:{ip}`, mặc định 30 req/phút/IP).
+     - Hỗ trợ **Fallback đa tầng nông thôn**: Chi tiết -> POI Autocomplete -> Trung tâm Xã (`WARD`) -> Trung tâm Huyện (`DISTRICT`).
 
 4. **Controllers:**
-   - `PublicDeliveryController`: Public endpoint không yêu cầu xác thực (`/api/v1/delivery/store-info`, `/api/v1/delivery/check-distance`).
+   - `PublicDeliveryController`: Public endpoints không yêu cầu xác thực (`/api/v1/delivery/store-info`, `/check-distance`, `/places/autocomplete`, `/places/detail`, `/geocode`).
 
 5. **Tích hợp với Đơn hàng (Order Feature):**
    - `CustomerOrderServiceImpl`:

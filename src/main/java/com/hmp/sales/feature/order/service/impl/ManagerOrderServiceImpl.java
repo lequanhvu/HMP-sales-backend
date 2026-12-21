@@ -12,6 +12,7 @@ import com.hmp.sales.feature.order.dto.CalculateOrderRequest;
 import com.hmp.sales.feature.order.dto.CancelOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerCreateOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
+import com.hmp.sales.feature.order.dto.ManagerOrderStatsResponse;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.OrderItemPriceRequest;
@@ -179,6 +180,19 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
         Map<Long, Long> finalPaidMap = paidAmountByOrderId;
         return PageResponse.from(orderPage.map(order ->
                 ManagerOrderSummaryResponse.fromEntity(order, finalPaidMap.get(order.getId()))));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public ManagerOrderStatsResponse getOrderStats(ManagerOrderFilterRequest filter) {
+        if (filter != null) {
+            DateUtils.validateDateRange(filter.dateFrom(), filter.dateTo());
+        }
+        Specification<Order> spec = OrderSpecification.forManager(filter);
+        return orderRepository.computeManagerOrderStats(spec);
     }
 
     /**

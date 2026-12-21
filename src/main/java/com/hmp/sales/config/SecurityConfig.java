@@ -200,6 +200,11 @@ public class SecurityConfig {
     public BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver defaultResolver = new DefaultBearerTokenResolver();
         return request -> {
+            String path = request.getRequestURI();
+            // Bỏ qua token cũ (cookie/header hết hạn hoặc đã thu hồi trên Redis) khi đăng nhập mới hoặc làm mới token
+            if ("/api/v1/auth/google".equals(path) || "/api/v1/auth/refresh".equals(path)) {
+                return null;
+            }
             String token = defaultResolver.resolve(request);
             if (token != null && !token.isBlank()) {
                 return token;

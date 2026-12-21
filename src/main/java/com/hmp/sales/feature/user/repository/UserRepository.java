@@ -3,12 +3,14 @@ package com.hmp.sales.feature.user.repository;
 import com.hmp.sales.feature.user.entity.AuthProvider;
 import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.User;
+import com.hmp.sales.feature.user.entity.UserStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -96,4 +98,29 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
      */
     @Query("SELECT u FROM User u JOIN FETCH u.role WHERE u.isDeleted = false ORDER BY u.id DESC")
     List<User> findAllActiveForSearchIndex();
+
+    /**
+     * Đếm số lượng người dùng theo trạng thái và chưa bị xóa mềm.
+     *
+     * @param status trạng thái tài khoản
+     * @return số lượng người dùng
+     */
+    long countByStatusAndIsDeletedFalse(UserStatus status);
+
+    /**
+     * Đếm số lượng người dùng theo trạng thái và thuộc tập vai trò chỉ định (chưa bị xóa mềm).
+     *
+     * @param status    trạng thái tài khoản
+     * @param roleCodes danh sách mã vai trò
+     * @return số lượng người dùng
+     */
+    long countByStatusAndRoleRoleCodeInAndIsDeletedFalse(UserStatus status, Collection<RoleCode> roleCodes);
+
+    /**
+     * Lấy tối đa 5 người dùng đăng ký gần nhất theo vai trò (chưa bị xóa mềm).
+     *
+     * @param roleCode mã vai trò (ví dụ CUSTOMER)
+     * @return danh sách tối đa 5 người dùng mới nhất
+     */
+    List<User> findTop5ByRoleRoleCodeAndIsDeletedFalseOrderByCreatedAtDesc(RoleCode roleCode);
 }
