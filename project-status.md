@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-20 | By: @antigravity | Session: #32
+> Last updated: 2026-12-20 | By: @antigravity | Session: #33
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,17 @@
 ---
 
 ## Completed
+- ✅ **Tạo Đơn Hàng Hộ Khách Hàng Cho Admin & Manager (`feature/order`, `feature/search`) (Session #33 - Completed)**:
+  - **Cơ sở dữ liệu & Entity (`Order`)**:
+    - Tạo migration [`V5__add_created_by_to_orders.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V5__add_created_by_to_orders.sql) bổ sung cột `created_by` vào bảng `orders` và backfill cho dữ liệu cũ.
+    - Cập nhật [`Order`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/entity/Order.java), [`OrderDetailResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/OrderDetailResponse.java) (bổ sung `createdBy`) và [`CustomerOrderServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/service/impl/CustomerOrderServiceImpl.java).
+  - **API Tạo Đơn Hộ Khách (`POST /api/v1/manager/orders`)**:
+    - Tạo [`ManagerCreateOrderRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/ManagerCreateOrderRequest.java) (`customerId`, `receiverName`, `receiverPhone`, `shippingAddress`, `deliveryMethod`, `note`, `items`).
+    - Triển khai `createOrderForCustomer` trong [`ManagerOrderServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/service/impl/ManagerOrderServiceImpl.java) và [`ManagerOrderController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/controller/ManagerOrderController.java): khởi tạo đơn ở trạng thái `PENDING`, lưu `createdBy` là nhân viên tạo, không yêu cầu OTP, ghi `SystemAuditEvent` (`ORDER_CREATED_BY_STAFF`).
+    - Khởi tạo quyền `ORDER_MANAGER_CREATE` trong [`DataInitializer`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/DataInitializer.java) cho `ADMIN` và `MANAGER`.
+  - **Gợi ý tìm kiếm khách hàng theo vai trò**:
+    - Mở rộng [`SearchSuggestionServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/search/service/impl/SearchSuggestionServiceImpl.java), [`UserController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/controller/UserController.java) và [`ManagerUserController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/controller/ManagerUserController.java) hỗ trợ lọc `role=CUSTOMER` trong RAM.
+  - **Kiểm thử**: Bổ sung [`ManagerCreateOrderServiceTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/order/service/ManagerCreateOrderServiceTest.java) — **605/605 tests pass 100%**.
 - ✅ **Quản lý Khách hàng cho Vai trò Quản lý (`MANAGER`) & Cấu hình Kênh Thông báo `NotificationPlatform` (SMS/Zalo/Email) (Session #32 - Completed)**:
   - **Quản lý Khách hàng cho `MANAGER` (`feature/user`)**:
     - Tạo mới [`ManagerUserController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/controller/ManagerUserController.java) tại `/api/v1/manager/users` với các endpoint xem danh sách, gợi ý RAM, xem chi tiết, địa chỉ, đơn hàng, khóa và mở khóa tài khoản.

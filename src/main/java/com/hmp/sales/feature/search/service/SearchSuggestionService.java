@@ -4,6 +4,7 @@ import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.dto.SearchSuggestionResponse;
 import com.hmp.sales.feature.search.dto.UserSearchSuggestionResponse;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
+import com.hmp.sales.feature.user.entity.RoleCode;
 
 import java.util.List;
 
@@ -34,6 +35,18 @@ public interface SearchSuggestionService {
      * @return danh sách gợi ý người dùng phù hợp nhất
      */
     List<UserSearchSuggestionResponse> getUserSuggestions(String keyword, int limit);
+
+    /**
+     * Lấy danh sách gợi ý tìm kiếm người dùng theo vai trò tùy chọn từ chỉ mục RAM.
+     *
+     * @param keyword từ khóa tìm kiếm (tối đa 50 ký tự)
+     * @param limit   số lượng kết quả tối đa (mặc định 7, tối đa 20)
+     * @param role    vai trò cần lọc (null nếu lấy tất cả)
+     * @return danh sách gợi ý người dùng phù hợp nhất
+     */
+    default List<UserSearchSuggestionResponse> getUserSuggestions(String keyword, int limit, RoleCode role) {
+        return getUserSuggestions(keyword, limit);
+    }
 
     /**
      * Nạp lại toàn bộ chỉ mục tìm kiếm từ cơ sở dữ liệu vào bộ nhớ RAM.

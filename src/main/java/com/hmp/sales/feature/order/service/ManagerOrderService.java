@@ -3,6 +3,7 @@ package com.hmp.sales.feature.order.service;
 import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.feature.order.dto.CalculateOrderRequest;
 import com.hmp.sales.feature.order.dto.CancelOrderRequest;
+import com.hmp.sales.feature.order.dto.ManagerCreateOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
@@ -30,6 +31,15 @@ public interface ManagerOrderService {
      * @return {@link OrderDetailResponse} chi tiết đơn hàng kèm danh mục sản phẩm và lịch sử trạng thái
      */
     OrderDetailResponse getOrderDetail(Long orderId);
+
+    /**
+     * Admin hoặc Quản lý tạo đơn hàng hộ khách hàng (khởi tạo ở trạng thái {@code PENDING}).
+     *
+     * @param actorId ID nhân viên (Admin/Manager) trực tiếp tạo đơn
+     * @param request thông tin đơn hàng hộ khách
+     * @return {@link OrderDetailResponse} chi tiết đơn hàng vừa tạo
+     */
+    OrderDetailResponse createOrderForCustomer(Long actorId, ManagerCreateOrderRequest request);
 
     /**
      * Tính toán đơn giá và chiết khấu giảm giá cho đơn hàng.

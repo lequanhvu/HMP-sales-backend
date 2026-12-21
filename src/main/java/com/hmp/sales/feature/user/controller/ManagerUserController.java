@@ -117,12 +117,17 @@ public class ManagerUserController {
             @RequestParam(defaultValue = "7")
             @Min(value = 1, message = "Số lượng gợi ý tối thiểu là 1")
             @Max(value = 20, message = "Số lượng gợi ý tối đa là 20")
-            int limit) {
-        if (searchSuggestionService == null) {
+            int limit,
+
+            @RequestParam(required = false) RoleCode role) {
+        if (searchSuggestionService == null || role == RoleCode.ADMIN) {
             return ResponseEntity.ok(ApiSuccessResponse.success(Collections.emptyList()));
         }
-        List<UserSearchSuggestionResponse> suggestions = searchSuggestionService
-                .getUserSuggestions(keyword, Math.min(20, limit * 2))
+        int fetchLimit = Math.min(20, limit * 2);
+        List<UserSearchSuggestionResponse> rawSuggestions = (role != null)
+                ? searchSuggestionService.getUserSuggestions(keyword, fetchLimit, role)
+                : searchSuggestionService.getUserSuggestions(keyword, fetchLimit);
+        List<UserSearchSuggestionResponse> suggestions = rawSuggestions
                 .stream()
                 .filter(item -> !RoleCode.ADMIN.name().equalsIgnoreCase(item.role()))
                 .limit(limit)

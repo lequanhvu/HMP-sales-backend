@@ -215,6 +215,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
 
         Order order = Order.builder()
                 .customer(customer)
+                .createdBy(customer)
                 .status(OrderStatus.PENDING)
                 .receiverName(request.receiverName().trim())
                 .receiverPhone(request.receiverPhone().trim())

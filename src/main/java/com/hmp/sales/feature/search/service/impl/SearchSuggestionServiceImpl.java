@@ -18,6 +18,7 @@ import com.hmp.sales.feature.search.dto.UserSearchSuggestionResponse;
 import com.hmp.sales.feature.search.dto.UserSuggestionIndexItem;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
 import com.hmp.sales.feature.search.service.SearchSuggestionService;
+import com.hmp.sales.feature.user.entity.RoleCode;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -311,6 +312,12 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
     /** {@inheritDoc} */
     @Override
     public List<UserSearchSuggestionResponse> getUserSuggestions(String keyword, int limit) {
+        return getUserSuggestions(keyword, limit, null);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public List<UserSearchSuggestionResponse> getUserSuggestions(String keyword, int limit, RoleCode role) {
         if (keyword == null || keyword.trim().isEmpty()) {
             return Collections.emptyList();
         }
@@ -330,6 +337,9 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
 
         // PHA 1.1: Ưu tiên tiền tố (startsWith) trên họ tên không dấu, email, hoặc SĐT
         for (UserSuggestionIndexItem item : userIndexList) {
+            if (role != null && !role.name().equalsIgnoreCase(item.role())) {
+                continue;
+            }
             boolean startsWithName = !normalizedKeyword.isEmpty() && item.unaccentFullName().startsWith(normalizedKeyword);
             boolean startsWithEmail = item.emailLower().startsWith(lowerKeyword);
             boolean startsWithPhone = item.phone() != null && item.phone().startsWith(trimmedKeyword);
@@ -345,6 +355,9 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
         // PHA 1.2: Chứa từ khóa ở bất kỳ vị trí nào (contains)
         for (UserSuggestionIndexItem item : userIndexList) {
             if (visitedIds.contains(item.userId())) {
+                continue;
+            }
+            if (role != null && !role.name().equalsIgnoreCase(item.role())) {
                 continue;
             }
             boolean containsName = !normalizedKeyword.isEmpty() && item.unaccentFullName().contains(normalizedKeyword);

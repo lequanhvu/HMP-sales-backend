@@ -60,6 +60,13 @@ public class Order {
     private User customer;
 
     /**
+     * Người trực tiếp tạo đơn hàng (khách tự đặt hoặc Admin/Manager tạo hộ).
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by")
+    private User createdBy;
+
+    /**
      * Trạng thái hiện tại của đơn hàng.
      */
     @Enumerated(EnumType.STRING)

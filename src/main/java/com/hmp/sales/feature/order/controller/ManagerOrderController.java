@@ -7,6 +7,7 @@ import com.hmp.sales.common.util.SecurityUtils;
 import com.hmp.sales.config.AppProperties;
 import com.hmp.sales.feature.order.dto.CalculateOrderRequest;
 import com.hmp.sales.feature.order.dto.CancelOrderRequest;
+import com.hmp.sales.feature.order.dto.ManagerCreateOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
@@ -89,6 +90,24 @@ public class ManagerOrderController {
 
         PageResponse<ManagerOrderSummaryResponse> result = managerOrderService.getAllOrders(filter, pageable);
         return ResponseEntity.ok(ApiSuccessResponse.success("Lấy danh sách đơn hàng thành công.", result));
+    }
+
+    /**
+     * Admin hoặc Quản lý tạo đơn hàng hộ khách hàng (khởi tạo ở trạng thái PENDING).
+     *
+     * @param request        dữ liệu đơn hàng hộ khách
+     * @param authentication thông tin xác thực của Admin/Manager
+     * @return chi tiết đơn hàng vừa tạo (HTTP 201 Created)
+     */
+    @PostMapping
+    public ResponseEntity<ApiSuccessResponse<OrderDetailResponse>> createOrderForCustomer(
+            @Valid @RequestBody ManagerCreateOrderRequest request,
+            Authentication authentication
+    ) {
+        Long actorId = SecurityUtils.extractUserId(authentication);
+        OrderDetailResponse result = managerOrderService.createOrderForCustomer(actorId, request);
+        return ResponseEntity.status(201)
+                .body(ApiSuccessResponse.created("Tạo đơn hàng hộ khách hàng thành công.", result));
     }
 
     /**

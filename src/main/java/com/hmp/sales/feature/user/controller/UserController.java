@@ -120,10 +120,15 @@ public class UserController {
             @RequestParam(defaultValue = "7")
             @Min(value = 1, message = "Số lượng gợi ý tối thiểu là 1")
             @Max(value = 20, message = "Số lượng gợi ý tối đa là 20")
-            int limit) {
-        List<UserSearchSuggestionResponse> suggestions = searchSuggestionService != null
-                ? searchSuggestionService.getUserSuggestions(keyword, limit)
-                : Collections.emptyList();
+            int limit,
+
+            @RequestParam(required = false) RoleCode role) {
+        List<UserSearchSuggestionResponse> suggestions = Collections.emptyList();
+        if (searchSuggestionService != null) {
+            suggestions = (role != null)
+                    ? searchSuggestionService.getUserSuggestions(keyword, limit, role)
+                    : searchSuggestionService.getUserSuggestions(keyword, limit);
+        }
         return ResponseEntity.ok(ApiSuccessResponse.success(suggestions));
     }
 

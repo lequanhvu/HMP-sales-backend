@@ -10,10 +10,12 @@ import com.hmp.sales.feature.debt.entity.CustomerDebt;
 import com.hmp.sales.feature.debt.repository.CustomerDebtRepository;
 import com.hmp.sales.feature.order.dto.CalculateOrderRequest;
 import com.hmp.sales.feature.order.dto.CancelOrderRequest;
+import com.hmp.sales.feature.order.dto.ManagerCreateOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.OrderItemPriceRequest;
+import com.hmp.sales.feature.order.dto.OrderItemRequest;
 import com.hmp.sales.feature.order.dto.OrderItemResponse;
 import com.hmp.sales.feature.order.dto.OrderPriceAuditSnapshot;
 import com.hmp.sales.feature.order.dto.OrderStatusAuditSnapshot;
@@ -29,8 +31,21 @@ import com.hmp.sales.feature.order.repository.OrderSpecification;
 import com.hmp.sales.feature.order.repository.OrderStatusHistoryRepository;
 import com.hmp.sales.feature.order.service.ManagerOrderService;
 import com.hmp.sales.feature.notification.event.OrderStatusChangedEvent;
+import com.hmp.sales.feature.product.entity.Color;
+import com.hmp.sales.feature.product.entity.ColorStatus;
+import com.hmp.sales.feature.product.entity.Product;
 import com.hmp.sales.feature.product.entity.ProductPrice;
+import com.hmp.sales.feature.product.entity.ProductStatus;
+import com.hmp.sales.feature.product.entity.ProductVariant;
+import com.hmp.sales.feature.product.entity.Unit;
+import com.hmp.sales.feature.product.entity.UnitStatus;
+import com.hmp.sales.feature.product.entity.VariantStatus;
+import com.hmp.sales.feature.product.repository.ColorRepository;
+import com.hmp.sales.feature.product.repository.ProductColorRepository;
 import com.hmp.sales.feature.product.repository.ProductPriceRepository;
+import com.hmp.sales.feature.product.repository.ProductRepository;
+import com.hmp.sales.feature.product.repository.ProductVariantRepository;
+import com.hmp.sales.feature.product.repository.UnitRepository;
 import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
@@ -68,6 +83,11 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
     private final ProductPriceRepository productPriceRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final CustomerDebtRepository customerDebtRepository;
+    private final ProductRepository productRepository;
+    private final ProductVariantRepository productVariantRepository;
+    private final ColorRepository colorRepository;
+    private final UnitRepository unitRepository;
+    private final ProductColorRepository productColorRepository;
 
     /**
      * Constructor tương thích 6 tham số (không kèm repository công nợ).
@@ -80,19 +100,28 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
             ProductPriceRepository productPriceRepository,
             ApplicationEventPublisher eventPublisher) {
         this(orderRepository, orderItemRepository, orderStatusHistoryRepository,
-                userRepository, productPriceRepository, eventPublisher, null);
+                userRepository, productPriceRepository, eventPublisher, null,
+                null, null, null, null, null);
+    }
+
+    /**
+     * Constructor tương thích 7 tham số.
+     */
+    public ManagerOrderServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            OrderStatusHistoryRepository orderStatusHistoryRepository,
+            UserRepository userRepository,
+            ProductPriceRepository productPriceRepository,
+            ApplicationEventPublisher eventPublisher,
+            CustomerDebtRepository customerDebtRepository) {
+        this(orderRepository, orderItemRepository, orderStatusHistoryRepository,
+                userRepository, productPriceRepository, eventPublisher, customerDebtRepository,
+                null, null, null, null, null);
     }
 
     /**
      * Khởi tạo ManagerOrderServiceImpl với đầy đủ các phụ thuộc cần thiết.
-     *
-     * @param orderRepository              repository quản lý thực thể Order
-     * @param orderItemRepository          repository quản lý thực thể OrderItem
-     * @param orderStatusHistoryRepository repository quản lý thực thể OrderStatusHistory
-     * @param userRepository               repository quản lý thực thể User
-     * @param productPriceRepository       repository tra cứu bảng giá sản phẩm
-     * @param eventPublisher               bộ điều phối phát sinh sự kiện ứng dụng
-     * @param customerDebtRepository       repository công nợ khách hàng (tùy chọn)
      */
     @Autowired
     public ManagerOrderServiceImpl(
@@ -102,7 +131,12 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
             UserRepository userRepository,
             ProductPriceRepository productPriceRepository,
             ApplicationEventPublisher eventPublisher,
-            @Autowired(required = false) CustomerDebtRepository customerDebtRepository) {
+            @Autowired(required = false) CustomerDebtRepository customerDebtRepository,
+            @Autowired(required = false) ProductRepository productRepository,
+            @Autowired(required = false) ProductVariantRepository productVariantRepository,
+            @Autowired(required = false) ColorRepository colorRepository,
+            @Autowired(required = false) UnitRepository unitRepository,
+            @Autowired(required = false) ProductColorRepository productColorRepository) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.orderStatusHistoryRepository = orderStatusHistoryRepository;
@@ -110,6 +144,11 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
         this.productPriceRepository = productPriceRepository;
         this.eventPublisher = eventPublisher;
         this.customerDebtRepository = customerDebtRepository;
+        this.productRepository = productRepository;
+        this.productVariantRepository = productVariantRepository;
+        this.colorRepository = colorRepository;
+        this.unitRepository = unitRepository;
+        this.productColorRepository = productColorRepository;
     }
 
     /**
@@ -585,6 +624,180 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
                 .toList();
 
         return OrderDetailResponse.fromEntity(order, itemResponses, historyResponses);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public OrderDetailResponse createOrderForCustomer(Long actorId, ManagerCreateOrderRequest request) {
+        User actor = userRepository.findById(actorId)
+                .filter(u -> !Boolean.TRUE.equals(u.getIsDeleted()))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người tạo đơn ID: " + actorId));
+
+        User customer = userRepository.findById(request.customerId())
+                .filter(u -> !Boolean.TRUE.equals(u.getIsDeleted()))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin khách hàng ID: " + request.customerId()));
+
+        Order order = Order.builder()
+                .customer(customer)
+                .createdBy(actor)
+                .status(OrderStatus.PENDING)
+                .receiverName(request.receiverName().trim())
+                .receiverPhone(request.receiverPhone().trim())
+                .shippingAddress(request.shippingAddress().trim())
+                .deliveryMethod(request.deliveryMethod())
+                .note(request.note() != null ? request.note().trim() : null)
+                .discountAmount(0L)
+                .isDeleted(false)
+                .build();
+
+        Order savedOrder = orderRepository.save(order);
+        List<OrderItem> savedItems = buildStaffOrderItems(savedOrder, request.items());
+
+        boolean allItemsPriced = savedItems.stream().allMatch(i -> i.getTotalPrice() != null);
+        if (allItemsPriced && !savedItems.isEmpty()) {
+            long subtotal = savedItems.stream().mapToLong(OrderItem::getTotalPrice).sum();
+            savedOrder.setSubtotalAmount(subtotal);
+            savedOrder.setTotalAmount(subtotal);
+            savedOrder.setCalculatedBy(actor);
+            savedOrder.setCalculatedAt(Instant.now());
+            savedOrder = orderRepository.save(savedOrder);
+        }
+
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .order(savedOrder)
+                .fromStatus(null)
+                .toStatus(OrderStatus.PENDING)
+                .changedBy(actor)
+                .reason("Nhân viên tạo đơn hàng hộ khách hàng")
+                .createdAt(Instant.now())
+                .build();
+        OrderStatusHistory savedHistory = orderStatusHistoryRepository.save(history);
+
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new OrderStatusChangedEvent(
+                    savedOrder.getId(), customer.getId(), null, OrderStatus.PENDING, actorId));
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    actorId,
+                    "ORDER_CREATED_BY_STAFF",
+                    "ORDER",
+                    savedOrder.getId(),
+                    String.format("Tạo đơn hàng #%d hộ khách hàng %s (ID=%d)",
+                            savedOrder.getId(), customer.getEmail(), customer.getId()),
+                    null,
+                    AuditValueUtils.toJson(Map.of(
+                            "orderId", savedOrder.getId(),
+                            "customerId", customer.getId(),
+                            "createdBy", actorId,
+                            "receiverName", savedOrder.getReceiverName(),
+                            "receiverPhone", savedOrder.getReceiverPhone()))));
+        }
+
+        List<OrderItemResponse> itemResponses = savedItems.stream()
+                .map(OrderItemResponse::fromEntity)
+                .toList();
+        List<OrderStatusHistoryResponse> historyResponses = List.of(OrderStatusHistoryResponse.fromEntity(savedHistory));
+        return OrderDetailResponse.fromEntity(savedOrder, itemResponses, historyResponses);
+    }
+
+    private List<OrderItem> buildStaffOrderItems(Order order, List<OrderItemRequest> itemRequests) {
+        List<OrderItem> itemsToSave = new java.util.ArrayList<>();
+        for (OrderItemRequest req : itemRequests) {
+            Product product = productRepository.findById(req.productId())
+                    .filter(p -> !Boolean.TRUE.equals(p.getIsDeleted()))
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm ID: " + req.productId()));
+
+            if (product.getStatus() != ProductStatus.ACTIVE) {
+                throw new BusinessRuleException("Sản phẩm '" + product.getProductName() + "' hiện đang tạm ngừng kinh doanh, không thể đặt hàng.");
+            }
+
+            ProductVariant variant = null;
+            if (req.variantId() != null) {
+                variant = productVariantRepository.findById(req.variantId())
+                        .filter(v -> !Boolean.TRUE.equals(v.getIsDeleted()))
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy biến thể sản phẩm ID: " + req.variantId()));
+                if (!variant.getProduct().getId().equals(product.getId())) {
+                    throw new BusinessRuleException("Biến thể ID " + req.variantId() + " không thuộc sản phẩm '" + product.getProductName() + "'.");
+                }
+                if (variant.getStatus() != VariantStatus.ACTIVE) {
+                    throw new BusinessRuleException("Biến thể sản phẩm '" + variant.getVariantCode() + "' hiện không hoạt động.");
+                }
+            }
+
+            Color color = null;
+            if (req.colorId() != null) {
+                color = colorRepository.findByIdAndIsDeletedFalse(req.colorId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy màu sắc ID: " + req.colorId()));
+                if (color.getStatus() != ColorStatus.ACTIVE) {
+                    throw new BusinessRuleException("Màu sắc '" + color.getColorName() + "' hiện đang bị khóa.");
+                }
+                if (variant == null) {
+                    throw new BusinessRuleException("Sản phẩm '" + product.getProductName() + "' chưa chọn biến thể, không thể chọn màu sắc.");
+                }
+                if (!productColorRepository.existsByVariantIdAndColorId(variant.getId(), color.getId())) {
+                    throw new BusinessRuleException("Màu sắc '" + color.getColorName() + "' không thuộc biến thể ID " + variant.getId() + ".");
+                }
+            }
+
+            Unit unit = null;
+            if (req.unitId() != null) {
+                unit = unitRepository.findByIdAndIsDeletedFalse(req.unitId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn vị tính ID: " + req.unitId()));
+                if (unit.getStatus() != UnitStatus.ACTIVE) {
+                    throw new BusinessRuleException("Đơn vị tính '" + unit.getUnitName() + "' hiện đang bị khóa.");
+                }
+                if (variant == null) {
+                    throw new BusinessRuleException("Sản phẩm '" + product.getProductName() + "' chưa chọn biến thể, không thể chọn đơn vị tính.");
+                }
+                if (!productPriceRepository.existsByVariantIdAndUnitId(variant.getId(), unit.getId())) {
+                    throw new BusinessRuleException("Đơn vị tính '" + unit.getUnitName() + "' không thuộc biến thể ID " + variant.getId() + ".");
+                }
+            }
+
+            if (req.quantity() == null || req.quantity().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessRuleException("Số lượng đặt hàng phải lớn hơn 0.");
+            }
+            if (req.size() != null && req.size().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessRuleException("Kích thước (chiều dài) phải lớn hơn 0.");
+            }
+
+            Integer unitPrice = null;
+            Long totalPrice = null;
+            if (variant != null && unit != null) {
+                ProductPrice price = productPriceRepository
+                        .findByVariantIdAndUnitId(variant.getId(), unit.getId())
+                        .orElse(null);
+                if (price != null && price.getPrice() != null) {
+                    unitPrice = price.getPrice();
+                    BigDecimal sizeMultiplier = req.size() != null ? req.size() : BigDecimal.ONE;
+                    BigDecimal rawTotal = BigDecimal.valueOf(unitPrice)
+                            .multiply(sizeMultiplier)
+                            .multiply(req.quantity());
+                    totalPrice = rawTotal.setScale(0, RoundingMode.HALF_UP).longValue();
+                }
+            }
+
+            OrderItem item = OrderItem.builder()
+                    .order(order)
+                    .product(product)
+                    .variant(variant)
+                    .unit(unit)
+                    .productNameSnapshot(product.getProductName())
+                    .variantNameSnapshot(variant != null ? variant.getVariantName() : null)
+                    .colorSnapshot(color != null ? color.getColorName() : null)
+                    .unitNameSnapshot(unit != null ? unit.getUnitName() : null)
+                    .size(req.size())
+                    .dimensions(req.dimensions() != null ? req.dimensions().trim() : null)
+                    .quantity(req.quantity())
+                    .unitPrice(unitPrice)
+                    .discountAmount(0L)
+                    .totalPrice(totalPrice)
+                    .build();
+            itemsToSave.add(orderItemRepository.save(item));
+        }
+        return itemsToSave;
     }
 }
 

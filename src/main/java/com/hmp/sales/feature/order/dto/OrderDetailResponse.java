@@ -32,6 +32,7 @@ import java.util.List;
  * @param deliveryLatitude   vĩ độ ghim vị trí nhận hàng
  * @param deliveryLongitude  kinh độ ghim vị trí nhận hàng
  * @param customer           thông tin tài khoản khách hàng đặt đơn
+ * @param createdBy          thông tin tài khoản người tạo đơn hàng
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record OrderDetailResponse(
@@ -54,8 +55,41 @@ public record OrderDetailResponse(
         BigDecimal deliveryDistanceKm,
         BigDecimal deliveryLatitude,
         BigDecimal deliveryLongitude,
-        CustomerSummaryDto customer
+        CustomerSummaryDto customer,
+        CustomerSummaryDto createdBy
 ) {
+
+    /**
+     * Constructor tương thích ngược 20 tham số cũ (không có createdBy).
+     */
+    public OrderDetailResponse(
+            Long orderId,
+            OrderStatus status,
+            Long subtotalAmount,
+            Long discountAmount,
+            Long totalAmount,
+            String receiverName,
+            String receiverPhone,
+            String shippingAddress,
+            String note,
+            String noteForDiscount,
+            String cancellationReason,
+            Instant createdAt,
+            Instant confirmedAt,
+            List<OrderItemResponse> items,
+            List<OrderStatusHistoryResponse> statusHistory,
+            DeliveryMethod deliveryMethod,
+            BigDecimal deliveryDistanceKm,
+            BigDecimal deliveryLatitude,
+            BigDecimal deliveryLongitude,
+            CustomerSummaryDto customer
+    ) {
+        this(orderId, status, subtotalAmount, discountAmount, totalAmount,
+                receiverName, receiverPhone, shippingAddress, note, noteForDiscount,
+                cancellationReason, createdAt, confirmedAt, items, statusHistory,
+                deliveryMethod, deliveryDistanceKm, deliveryLatitude, deliveryLongitude,
+                customer, null);
+    }
 
     /**
      * Constructor tương thích ngược 19 tham số cũ (không có customer).
@@ -222,7 +256,9 @@ public record OrderDetailResponse(
                 order.getDeliveryDistanceKm(),
                 order.getDeliveryLatitude(),
                 order.getDeliveryLongitude(),
-                CustomerSummaryDto.fromEntity(order.getCustomer())
+                CustomerSummaryDto.fromEntity(order.getCustomer()),
+                CustomerSummaryDto.fromEntity(
+                        order.getCreatedBy() != null ? order.getCreatedBy() : order.getCustomer())
         );
     }
 }
