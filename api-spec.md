@@ -2425,10 +2425,10 @@ DELETE /api/v1/manager/products/{productId}/variants/{variantId}
     "width": 1070.0,
     "status": "ACTIVE",
     "colors": ["Xanh rêu", "Đỏ đậm"],
-    "prices": {
-      "Mét": 95000,
-      "Tấm": 145000
-    }
+    "prices": [
+      { "unitId": 1, "unitName": "Mét", "price": 95000 },
+      { "unitId": 2, "unitName": "Tấm", "price": 145000 }
+    ]
   },
   "message": "Thành công",
   "timestamp": "2026-10-01T10:00:00"

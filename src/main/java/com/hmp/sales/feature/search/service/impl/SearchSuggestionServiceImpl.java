@@ -378,6 +378,9 @@ public class SearchSuggestionServiceImpl implements SearchSuggestionService {
                 if (visitedIds.contains(item.userId())) {
                     continue;
                 }
+                if (role != null && !role.name().equalsIgnoreCase(item.role())) {
+                    continue;
+                }
                 if (isFuzzyMatch(normalizedKeyword, item.unaccentFullName())) {
                     matchedResults.add(item);
                     visitedIds.add(item.userId());

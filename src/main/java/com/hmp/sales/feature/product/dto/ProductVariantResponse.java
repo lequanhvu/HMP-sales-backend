@@ -5,7 +5,6 @@ import com.hmp.sales.feature.product.entity.VariantStatus;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -31,7 +30,7 @@ public record ProductVariantResponse(
         BigDecimal width,
         VariantStatus status,
         List<String> colors,
-        Map<String, Integer> prices
+        List<ProductPriceResponse> prices
 ) {
 
     /**
@@ -48,7 +47,7 @@ public record ProductVariantResponse(
      */
     public ProductVariantResponse(Long id, String variantCode, String variantName, String typeValue,
                                   BigDecimal thickness, VariantStatus status, List<String> colors,
-                                  Map<String, Integer> prices) {
+                                  List<ProductPriceResponse> prices) {
         this(id, variantCode, variantName, typeValue, thickness, null, status, colors, prices);
     }
 
@@ -65,14 +64,12 @@ public record ProductVariantResponse(
                 .map(pc -> pc.getColor().getColorName())
                 .collect(Collectors.toList());
 
-        Map<String, Integer> priceMap = null;
+        List<ProductPriceResponse> priceList = null;
         if (priceVisible) {
-            priceMap = variant.getPrices().stream()
-                    .filter(pp -> !pp.getIsDeleted())
-                    .collect(Collectors.toMap(
-                            pp -> pp.getUnit().getUnitName(),
-                            pp -> pp.getPrice()
-                    ));
+            priceList = variant.getPrices().stream()
+                    .filter(pp -> !Boolean.TRUE.equals(pp.getIsDeleted()) && pp.getUnit() != null)
+                    .map(ProductPriceResponse::fromEntity)
+                    .collect(Collectors.toList());
         }
 
         return new ProductVariantResponse(
@@ -84,7 +81,7 @@ public record ProductVariantResponse(
                 variant.getWidth(),
                 variant.getStatus(),
                 colorNames,
-                priceMap
+                priceList
         );
     }
 }
