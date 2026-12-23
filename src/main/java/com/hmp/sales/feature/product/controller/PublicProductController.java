@@ -70,15 +70,16 @@ public class PublicProductController {
     public ResponseEntity<ApiSuccessResponse<PageResponse<ProductSummaryResponse>>> searchProducts(
             @RequestParam(required = false) String productName,
             @RequestParam(required = false) String categoryName,
+            @RequestParam(required = false) Long brandId,
             @RequestParam(required = false) ProductStatus status,
-            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "recommended") String sortBy,
             @RequestParam(defaultValue = "asc") String sortDirection,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         int pageNumber = PaginationUtils.resolvePage(page, appProperties);
         int pageSize = PaginationUtils.resolveSize(size, appProperties);
         ProductFilterParams params = new ProductFilterParams(
-                productName, categoryName, status, sortBy, sortDirection, pageNumber, pageSize);
+                productName, categoryName, brandId, status, sortBy, sortDirection, pageNumber, pageSize);
         Page<ProductSummaryResponse> result = productService.searchProducts(params);
         return ResponseEntity.ok(ApiSuccessResponse.success(PageResponse.from(result)));
     }

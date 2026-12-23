@@ -14,6 +14,7 @@ import com.hmp.sales.feature.product.entity.ProductStatus;
 import com.hmp.sales.feature.product.repository.FeaturedProductRepository;
 import com.hmp.sales.feature.product.repository.ProductRepository;
 import com.hmp.sales.feature.product.service.FeaturedProductService;
+import com.hmp.sales.feature.product.service.ProductRecommendationCacheService;
 import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
@@ -46,6 +47,18 @@ public class FeaturedProductServiceImpl implements FeaturedProductService {
     private final UserRepository userRepository;
     private final PermissionEvaluationService permissionEvaluationService;
     private final ApplicationEventPublisher eventPublisher;
+    private ProductRecommendationCacheService recommendationCacheService;
+
+    @Autowired(required = false)
+    public void setRecommendationCacheService(ProductRecommendationCacheService recommendationCacheService) {
+        this.recommendationCacheService = recommendationCacheService;
+    }
+
+    private void evictGuestRecommendationCache() {
+        if (recommendationCacheService != null) {
+            recommendationCacheService.evictGuest();
+        }
+    }
 
     /**
      * Khởi tạo FeaturedProductServiceImpl với đầy đủ các phụ thuộc nghiệp vụ.
@@ -145,6 +158,7 @@ public class FeaturedProductServiceImpl implements FeaturedProductService {
                 .build();
 
         FeaturedProduct saved = featuredProductRepository.save(featuredProduct);
+        evictGuestRecommendationCache();
 
         if (eventPublisher != null && actorId != null) {
             FeaturedProductAuditSnapshot newSnapshot = FeaturedProductAuditSnapshot.fromEntity(saved);
@@ -175,6 +189,7 @@ public class FeaturedProductServiceImpl implements FeaturedProductService {
         }
 
         FeaturedProduct updated = featuredProductRepository.save(fp);
+        evictGuestRecommendationCache();
 
         if (eventPublisher != null && actorId != null) {
             FeaturedProductAuditSnapshot newSnapshot = FeaturedProductAuditSnapshot.fromEntity(updated);
@@ -199,6 +214,7 @@ public class FeaturedProductServiceImpl implements FeaturedProductService {
 
         fp.setIsDeleted(true);
         featuredProductRepository.save(fp);
+        evictGuestRecommendationCache();
 
         if (eventPublisher != null && actorId != null) {
             eventPublisher.publishEvent(SystemAuditEvent.withChange(

@@ -59,6 +59,23 @@ public interface FeaturedProductRepository extends JpaRepository<FeaturedProduct
     List<FeaturedProduct> findByStatusAndIsDeletedFalseOrderByDisplayOrderAscCreatedAtDesc(FeaturedProductStatus status);
 
     /**
+     * Lấy danh sách ID sản phẩm nổi bật đang ACTIVE (sản phẩm cũng phải ACTIVE và chưa xóa mềm),
+     * sắp xếp theo {@code displayOrder ASC, createdAt DESC}.
+     *
+     * @return danh sách productId nổi bật
+     */
+    @Query("""
+            SELECT fp.product.id FROM FeaturedProduct fp
+            JOIN fp.product p
+            WHERE fp.isDeleted = false
+              AND fp.status = 'ACTIVE'
+              AND p.isDeleted = false
+              AND p.status = 'ACTIVE'
+            ORDER BY fp.displayOrder ASC, fp.createdAt DESC
+            """)
+    List<Long> findActiveFeaturedProductIds();
+
+    /**
      * Xóa mềm toàn bộ bản ghi sản phẩm nổi bật liên kết với một sản phẩm cụ thể.
      *
      * @param productId ID sản phẩm

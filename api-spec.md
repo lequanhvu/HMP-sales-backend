@@ -572,6 +572,23 @@ GET /api/v1/search/suggestions?keyword=ton&type=PRODUCT&limit=10
 
 ---
 
+## 5.0.1 Track product search click
+
+```http
+POST /api/v1/search/track
+```
+
+Ghi nhận hành vi người dùng đã đăng nhập click chọn sản phẩm từ kết quả hoặc gợi ý tìm kiếm vào `user_product_search_history` và xóa cache Redis cá nhân hóa của user. Khách vãng lai gọi endpoint này vẫn nhận `200 OK` (không lưu DB).
+
+```json
+{
+  "productId": 100,
+  "keyword": "Tôn Hoa Sen"
+}
+```
+
+---
+
 ## 5.1 Search/filter products
 
 ```http
@@ -583,13 +600,20 @@ GET /api/v1/products
 ```text
 productName
 categoryName
+brandId       # optional brand ID filter
 status
-sortBy        # createdAt | price
+sortBy        # recommended (default) | createdAt | price
 sortDirection # ASC | DESC
 priceUnit     # required when sorting by price and price sorting is allowed
 page
 size
 ```
+
+Khi `sortBy=recommended` (mặc định):
+- Nếu không truyền `productName`, `categoryName`, `brandId`:
+  - User đã đăng nhập có lịch sử: `Tìm kiếm gần nhất -> Đặt hàng gần nhất -> Sản phẩm khác` (khử trùng lặp, giữ hạng cao nhất).
+  - Khách vãng lai / user mới: `Sản phẩm nổi bật -> Mua nhiều nhất -> Sản phẩm khác` (khử trùng lặp).
+- Nếu có `productName`: `Sản phẩm khớp từ khóa -> Sản phẩm cùng danh mục` (khử trùng lặp).
 
 Business requirements support filtering by product name, category, and product status, and sorting by time and price.
 

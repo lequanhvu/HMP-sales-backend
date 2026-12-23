@@ -3,6 +3,9 @@ package com.hmp.sales.feature.product.service.impl;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.util.AuditValueUtils;
+import com.hmp.sales.common.util.HtmlSanitizerUtils;
+import com.hmp.sales.common.util.SecurityUtils;
+import com.hmp.sales.common.util.HtmlSanitizerUtils;
 import com.hmp.sales.common.util.SecurityUtils;
 import com.hmp.sales.common.util.VietnameseStringUtils;
 import com.hmp.sales.config.AppProperties;
@@ -13,10 +16,12 @@ import com.hmp.sales.feature.file.service.FileStorageService;
 import com.hmp.sales.feature.product.dto.*;
 import com.hmp.sales.feature.product.entity.*;
 import com.hmp.sales.feature.product.repository.*;
+import com.hmp.sales.feature.product.service.ProductRecommendationCacheService;
 import com.hmp.sales.feature.product.service.ProductService;
 import com.hmp.sales.feature.product.service.ProductTypeService;
 import com.hmp.sales.feature.search.dto.SearchResourceType;
 import com.hmp.sales.feature.search.event.SearchIndexInvalidationEvent;
+import com.hmp.sales.feature.search.repository.UserProductSearchHistoryRepository;
 import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.security.PermissionEvaluationService;
@@ -30,6 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -38,6 +44,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -80,6 +90,24 @@ public class ProductServiceImpl implements ProductService {
     private ApplicationEventPublisher eventPublisher;
     private FeaturedProductRepository featuredProductRepository;
     private ProductTypeService productTypeService;
+    private UserProductSearchHistoryRepository userProductSearchHistoryRepository;
+    private ProductStatsRepository productStatsRepository;
+    private ProductRecommendationCacheService recommendationCacheService;
+
+    @Autowired(required = false)
+    public void setUserProductSearchHistoryRepository(UserProductSearchHistoryRepository userProductSearchHistoryRepository) {
+        this.userProductSearchHistoryRepository = userProductSearchHistoryRepository;
+    }
+
+    @Autowired(required = false)
+    public void setProductStatsRepository(ProductStatsRepository productStatsRepository) {
+        this.productStatsRepository = productStatsRepository;
+    }
+
+    @Autowired(required = false)
+    public void setRecommendationCacheService(ProductRecommendationCacheService recommendationCacheService) {
+        this.recommendationCacheService = recommendationCacheService;
+    }
 
     @Autowired(required = false)
     public void setEventPublisher(ApplicationEventPublisher eventPublisher) {
@@ -219,6 +247,27 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessRuleException("Không thể sắp xếp theo giá khi chưa được cấp quyền xem giá sản phẩm.");
         }
 
+        if (isRecommendedSort(params.sortBy())) {
+            boolean hasKeyword = params.productName() != null && !params.productName().isBlank();
+            boolean hasCategory = params.categoryName() != null && !params.categoryName().isBlank();
+            boolean hasBrand = params.brandId() != null;
+
+            if (hasKeyword && !hasCategory && !hasBrand
+                    && (params.status() == null || params.status() == ProductStatus.ACTIVE)) {
+                return searchProductsWithCategoryExpansion(params, priceVisible);
+            }
+
+            if (!hasKeyword && !hasCategory && !hasBrand
+                    && (params.status() == null || params.status() == ProductStatus.ACTIVE)) {
+                return getPersonalizedOrGuestProducts(params, priceVisible);
+            }
+
+            Pageable fallbackPageable = PageRequest.of(
+                    params.page(), params.size(), Sort.by(Sort.Direction.DESC, "createdAt"));
+            return productRepository.findAll(buildProductSearchSpec(params), fallbackPageable)
+                    .map(p -> ProductSummaryResponse.fromEntity(p, priceVisible));
+        }
+
         String sortField = resolveSortField(params.sortBy());
         Sort.Direction direction = "desc".equalsIgnoreCase(params.sortDirection())
                 ? Sort.Direction.DESC : Sort.Direction.ASC;
@@ -227,6 +276,133 @@ public class ProductServiceImpl implements ProductService {
         Specification<Product> spec = buildProductSearchSpec(params);
         return productRepository.findAll(spec, pageable)
                 .map(p -> ProductSummaryResponse.fromEntity(p, priceVisible));
+    }
+
+    private boolean isRecommendedSort(String sortBy) {
+        return sortBy == null || sortBy.isBlank() || "recommended".equalsIgnoreCase(sortBy);
+    }
+
+    /**
+     * Tìm kiếm theo từ khóa: ưu tiên 1 là sản phẩm khớp từ khóa,
+     * ưu tiên 2 là sản phẩm cùng danh mục với các sản phẩm ở ưu tiên 1 (khử trùng lặp).
+     */
+    private Page<ProductSummaryResponse> searchProductsWithCategoryExpansion(
+            ProductFilterParams params, boolean priceVisible) {
+        String normalized = VietnameseStringUtils.toUnaccentLowerCase(params.productName());
+        String pattern = "%" + normalized + "%";
+
+        List<Long> tier1Ids = safeList(productRepository.findActiveIdsByKeywordUnaccent(pattern));
+        if (tier1Ids.isEmpty()) {
+            return Page.empty(PageRequest.of(params.page(), params.size()));
+        }
+
+        LinkedHashSet<Long> orderedIds = new LinkedHashSet<>(tier1Ids);
+        List<Long> categoryIds = safeList(productRepository.findCategoryIdsByProductIds(tier1Ids));
+        if (!categoryIds.isEmpty()) {
+            List<Long> tier2Ids = safeList(productRepository.findActiveIdsByCategoryIdInExcludingIds(categoryIds, tier1Ids));
+            orderedIds.addAll(tier2Ids);
+        }
+
+        return paginateRankedIds(new ArrayList<>(orderedIds), params.page(), params.size(), priceVisible);
+    }
+
+    /**
+     * Xếp hạng danh sách sản phẩm theo người dùng (tìm kiếm gần nhất -> đặt hàng gần nhất -> khác)
+     * hoặc theo khách vãng lai/khách mới (nổi bật -> mua nhiều nhất -> khác), kết hợp Redis cache.
+     */
+    private Page<ProductSummaryResponse> getPersonalizedOrGuestProducts(
+            ProductFilterParams params, boolean priceVisible) {
+        Long currentUserId = SecurityUtils.extractCurrentUserId();
+        List<Long> rankedIds = null;
+
+        if (currentUserId != null) {
+            if (recommendationCacheService != null) {
+                rankedIds = recommendationCacheService.getUserProductIds(currentUserId);
+            }
+            if (rankedIds == null) {
+                List<Long> recentSearchIds = userProductSearchHistoryRepository != null
+                        ? safeList(userProductSearchHistoryRepository.findRecentActiveProductIdsByUserId(currentUserId))
+                        : List.of();
+                List<Long> recentOrderIds = safeList(productRepository.findRecentOrderedActiveProductIds(currentUserId));
+
+                if (recentSearchIds.isEmpty() && recentOrderIds.isEmpty()) {
+                    rankedIds = getOrComputeGuestRankedIds();
+                } else {
+                    LinkedHashSet<Long> deduplicated = new LinkedHashSet<>();
+                    deduplicated.addAll(recentSearchIds);
+                    deduplicated.addAll(recentOrderIds);
+                    deduplicated.addAll(safeList(productRepository.findAllActiveProductIdsOrderByCreatedAtDesc()));
+                    rankedIds = new ArrayList<>(deduplicated);
+                    if (recommendationCacheService != null) {
+                        recommendationCacheService.saveUserProductIds(currentUserId, rankedIds);
+                    }
+                }
+            }
+        } else {
+            rankedIds = getOrComputeGuestRankedIds();
+        }
+
+        return paginateRankedIds(rankedIds, params.page(), params.size(), priceVisible);
+    }
+
+    private List<Long> getOrComputeGuestRankedIds() {
+        if (recommendationCacheService != null) {
+            List<Long> cached = recommendationCacheService.getGuestProductIds();
+            if (cached != null) {
+                return cached;
+            }
+        }
+
+        LinkedHashSet<Long> deduplicated = new LinkedHashSet<>();
+        if (featuredProductRepository != null) {
+            deduplicated.addAll(safeList(featuredProductRepository.findActiveFeaturedProductIds()));
+        }
+        if (productStatsRepository != null) {
+            deduplicated.addAll(safeList(productStatsRepository.findMostOrderedActiveProductIds()));
+        }
+        deduplicated.addAll(safeList(productRepository.findAllActiveProductIdsOrderByCreatedAtDesc()));
+
+        List<Long> result = new ArrayList<>(deduplicated);
+        if (recommendationCacheService != null) {
+            recommendationCacheService.saveGuestProductIds(result);
+        }
+        return result;
+    }
+
+    private Page<ProductSummaryResponse> paginateRankedIds(
+            List<Long> rankedIds, int page, int size, boolean priceVisible) {
+        Pageable pageable = PageRequest.of(page, size);
+        if (rankedIds == null || rankedIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        int total = rankedIds.size();
+        int fromIndex = page * size;
+        if (fromIndex >= total) {
+            return new PageImpl<>(List.of(), pageable, total);
+        }
+        int toIndex = Math.min(fromIndex + size, total);
+        List<Long> pageIds = rankedIds.subList(fromIndex, toIndex);
+
+        List<Product> fetched = safeList(productRepository.findAllByIdInWithDetails(pageIds));
+        Map<Long, Product> productById = new HashMap<>();
+        for (Product product : fetched) {
+            productById.put(product.getId(), product);
+        }
+
+        List<ProductSummaryResponse> content = new ArrayList<>(pageIds.size());
+        for (Long id : pageIds) {
+            Product product = productById.get(id);
+            if (product != null) {
+                content.add(ProductSummaryResponse.fromEntity(product, priceVisible));
+            }
+        }
+
+        return new PageImpl<>(content, pageable, total);
+    }
+
+    private <T> List<T> safeList(List<T> list) {
+        return list == null ? List.of() : list;
     }
 
     /**
@@ -242,12 +418,22 @@ public class ProductServiceImpl implements ProductService {
             // 1. Luôn lọc sản phẩm chưa bị xóa mềm
             predicates.add(cb.equal(root.get("isDeleted"), false));
 
-            // 2. Tìm kiếm theo tên sản phẩm (không phân biệt dấu và hoa thường)
+            // 2. Tìm kiếm theo tên sản phẩm, tên thương hiệu hoặc tên danh mục (không phân biệt dấu và hoa thường)
             if (request.productName() != null && !request.productName().isBlank()) {
                 String normalizedProductName = VietnameseStringUtils.toUnaccentLowerCase(request.productName());
-                predicates.add(cb.like(
-                    root.get("productNameUnaccent"),
-                    "%" + normalizedProductName + "%"
+                String likePattern = "%" + normalizedProductName + "%";
+                Join<Product, Brand> brandJoin = root.join("brand", JoinType.LEFT);
+                Join<Product, Category> categorySearchJoin = root.join("category", JoinType.LEFT);
+                predicates.add(cb.or(
+                    cb.like(root.get("productNameUnaccent"), likePattern),
+                    cb.and(
+                        cb.equal(brandJoin.get("isDeleted"), false),
+                        cb.like(cb.lower(brandJoin.get("brandNameUnaccent")), likePattern)
+                    ),
+                    cb.and(
+                        cb.equal(categorySearchJoin.get("isDeleted"), false),
+                        cb.like(cb.lower(categorySearchJoin.get("categoryNameUnaccent")), likePattern)
+                    )
                 ));
             }
 
@@ -264,6 +450,11 @@ public class ProductServiceImpl implements ProductService {
             // 4. Lọc theo trạng thái
             if (request.status() != null) {
                 predicates.add(cb.equal(root.get("status"), request.status()));
+            }
+
+            // 5. Lọc theo thương hiệu
+            if (request.brandId() != null) {
+                predicates.add(cb.equal(root.get("brand").get("id"), request.brandId()));
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));
@@ -324,7 +515,7 @@ public class ProductServiceImpl implements ProductService {
 
         Product product = Product.builder()
                 .productName(request.productName())
-                .description(request.description())
+                .description(HtmlSanitizerUtils.sanitizeProductDescription(request.description()))
                 .category(category)
                 .brand(brand)
                 .productType(productType)
@@ -436,9 +627,11 @@ public class ProductServiceImpl implements ProductService {
             product.setProductName(request.productName().trim());
         }
         if (request.description() != null) {
-            product.setDescription(request.description());
+            product.setDescription(HtmlSanitizerUtils.sanitizeProductDescription(request.description()));
         }
-        if (request.brandId() != null) {
+        if (Boolean.TRUE.equals(request.clearBrand())) {
+            product.setBrand(null);
+        } else if (request.brandId() != null) {
             Brand brand = brandRepository.findByIdAndIsDeletedFalse(request.brandId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thương hiệu ID: " + request.brandId()));
             product.setBrand(brand);

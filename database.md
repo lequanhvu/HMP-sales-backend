@@ -734,4 +734,26 @@ OTP should have a short TTL. Exact TTL is configed by Admin.
 - `image_evidence` (`VARCHAR(500)`) — URL ảnh chứng từ trên Cloudflare R2.
 - `created_by` (`BIGINT`, FK -> `users(user_id)`), `is_deleted` (`BOOLEAN`, DEFAULT FALSE).
 
+---
+
+## 30. Personalization & Product Popularity Tables (PostgreSQL, Flyway `V6`)
+
+### `user_product_search_history` (`UserProductSearchHistory`)
+- `search_history_id` (`BIGINT`, PK, Identity)
+- `user_id` (`BIGINT`, NOT NULL, FK -> `users(user_id)`) — người dùng đã đăng nhập.
+- `product_id` (`BIGINT`, NOT NULL, FK -> `products(product_id)`) — sản phẩm được click từ kết quả/gợi ý tìm kiếm.
+- `last_keyword` (`VARCHAR(250)`, NULL) — từ khóa tìm kiếm gần nhất dẫn tới sản phẩm.
+- `search_count` (`INTEGER`, NOT NULL, DEFAULT 1) — số lần tìm kiếm sản phẩm này.
+- `last_searched_at` (`TIMESTAMPTZ`, NOT NULL, DEFAULT NOW()) — thời điểm tìm kiếm gần nhất (index `idx_upsh_user_recent`).
+- `created_at` (`TIMESTAMPTZ`, NOT NULL, DEFAULT NOW()).
+- Ràng buộc duy nhất: `UNIQUE (user_id, product_id)` (`uq_upsh_user_product`).
+
+### `product_stats` (`ProductStats`)
+- `product_id` (`BIGINT`, PK, FK -> `products(product_id)`) — quan hệ 1:1 với sản phẩm.
+- `order_count` (`BIGINT`, NOT NULL, DEFAULT 0) — tổng số đơn hàng hợp lệ (không tính `CANCELLED`, `is_deleted = false`).
+- `total_quantity` (`NUMERIC(18, 4)`, NOT NULL, DEFAULT 0) — tổng số lượng đã đặt hợp lệ.
+- `last_ordered_at` (`TIMESTAMPTZ`, NULL) — lần đặt mua gần nhất.
+- `updated_at` (`TIMESTAMPTZ`, NOT NULL, DEFAULT NOW()).
+- Index: `idx_product_stats_popularity (order_count DESC, last_ordered_at DESC)`.
+
 

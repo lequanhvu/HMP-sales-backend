@@ -208,4 +208,106 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
      * @return số lượng sản phẩm thỏa mãn
      */
     long countByStatusAndIsDeletedFalse(ProductStatus status);
+
+    /**
+     * Lấy danh sách toàn bộ ID sản phẩm ACTIVE chưa xóa mềm, sắp xếp mới nhất trước.
+     *
+     * @return danh sách productId
+     */
+    @Query("""
+            SELECT p.id FROM Product p
+            WHERE p.isDeleted = false AND p.status = 'ACTIVE'
+            ORDER BY p.createdAt DESC, p.id ASC
+            """)
+    List<Long> findAllActiveProductIdsOrderByCreatedAtDesc();
+
+    /**
+     * Lấy danh sách ID sản phẩm ACTIVE mà người dùng đã đặt hàng gần nhất (loại trừ đơn CANCELLED và xóa mềm).
+     *
+     * @param userId ID khách hàng
+     * @return danh sách productId sắp xếp theo thời gian đặt gần nhất giảm dần
+     */
+    @Query("""
+            SELECT oi.product.id FROM OrderItem oi
+            JOIN oi.order o
+            JOIN oi.product p
+            WHERE o.customer.id = :userId
+              AND o.isDeleted = false
+              AND o.status <> com.hmp.sales.feature.order.entity.OrderStatus.CANCELLED
+              AND oi.isDeleted = false
+              AND p.isDeleted = false
+              AND p.status = 'ACTIVE'
+            GROUP BY oi.product.id
+            ORDER BY MAX(o.createdAt) DESC
+            """)
+    List<Long> findRecentOrderedActiveProductIds(@Param("userId") Long userId);
+
+    /**
+     * Tìm danh sách ID sản phẩm ACTIVE khớp từ khóa không dấu theo tên sản phẩm, tên thương hiệu hoặc tên danh mục.
+     *
+     * @param pattern mẫu LIKE (ví dụ {@code %hoa sen%})
+     * @return danh sách productId khớp từ khóa
+     */
+    @Query("""
+            SELECT p.id FROM Product p
+            LEFT JOIN p.brand b
+            LEFT JOIN p.category c
+            WHERE p.isDeleted = false
+              AND p.status = 'ACTIVE'
+              AND (
+                p.productNameUnaccent LIKE :pattern
+                OR (b IS NOT NULL AND b.isDeleted = false AND LOWER(b.brandNameUnaccent) LIKE :pattern)
+                OR (c IS NOT NULL AND c.isDeleted = false AND LOWER(c.categoryNameUnaccent) LIKE :pattern)
+              )
+            ORDER BY p.createdAt DESC, p.id ASC
+            """)
+    List<Long> findActiveIdsByKeywordUnaccent(@Param("pattern") String pattern);
+
+    /**
+     * Lấy danh sách categoryId phân biệt của tập sản phẩm.
+     *
+     * @param productIds danh sách ID sản phẩm
+     * @return danh sách categoryId
+     */
+    @Query("""
+            SELECT DISTINCT p.category.id FROM Product p
+            WHERE p.id IN :productIds
+              AND p.category IS NOT NULL
+            """)
+    List<Long> findCategoryIdsByProductIds(@Param("productIds") List<Long> productIds);
+
+    /**
+     * Lấy danh sách ID sản phẩm ACTIVE cùng danh mục nhưng không nằm trong tập đã khớp từ khóa.
+     *
+     * @param categoryIds danh sách ID danh mục
+     * @param excludedIds danh sách ID sản phẩm cần loại trừ (đã ở Tier 1)
+     * @return danh sách productId cùng danh mục
+     */
+    @Query("""
+            SELECT p.id FROM Product p
+            WHERE p.isDeleted = false
+              AND p.status = 'ACTIVE'
+              AND p.category.id IN :categoryIds
+              AND p.id NOT IN :excludedIds
+            ORDER BY p.createdAt DESC, p.id ASC
+            """)
+    List<Long> findActiveIdsByCategoryIdInExcludingIds(
+            @Param("categoryIds") List<Long> categoryIds,
+            @Param("excludedIds") List<Long> excludedIds);
+
+    /**
+     * Tải chi tiết sản phẩm theo danh sách ID (kèm category, brand, productType, images) để map DTO trang hiện tại.
+     *
+     * @param ids danh sách ID sản phẩm của trang hiện tại
+     * @return danh sách thực thể Product
+     */
+    @Query("""
+            SELECT DISTINCT p FROM Product p
+            LEFT JOIN FETCH p.category
+            LEFT JOIN FETCH p.brand
+            LEFT JOIN FETCH p.productType
+            LEFT JOIN FETCH p.images
+            WHERE p.id IN :ids AND p.isDeleted = false
+            """)
+    List<Product> findAllByIdInWithDetails(@Param("ids") List<Long> ids);
 }

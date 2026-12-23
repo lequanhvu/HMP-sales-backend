@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-22 | By: @antigravity | Session: #34
+> Last updated: 2026-12-23 | By: @antigravity | Session: #35
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,22 @@
 ---
 
 ## Completed
+- ✅ **Cá Nhân Hóa Danh Sách Sản Phẩm, Tìm Kiếm Mở Rộng Cùng Danh Mục, Lọc `brandId` & Redis Cache (`feature/product`, `feature/search`) (Session #35 - Completed)**:
+  - **Cơ sở dữ liệu (Flyway `V6`)**:
+    - Tạo [`V6__add_personalization_and_product_stats.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V6__add_personalization_and_product_stats.sql): tạo bảng `user_product_search_history` (`UNIQUE (user_id, product_id)`), bảng `product_stats` (kèm backfill từ `orders` + `order_items`), và các index tối ưu cho `orders` và `order_items`.
+    - Cập nhật [`database.md`](file:///d:/HMP/sales-backend/database.md) (Mục 30).
+  - **Ghi nhận hành vi & Thống kê độ phổ biến**:
+    - Tạo [`UserProductSearchHistory`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/search/entity/UserProductSearchHistory.java), [`UserProductSearchHistoryRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/search/repository/UserProductSearchHistoryRepository.java), [`SearchTrackingServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/search/service/impl/SearchTrackingServiceImpl.java), [`SearchTrackRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/search/dto/SearchTrackRequest.java) và endpoint `POST /api/v1/search/track` trong [`SearchController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/search/controller/SearchController.java).
+    - Tạo [`ProductStats`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/entity/ProductStats.java), [`ProductStatsRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/repository/ProductStatsRepository.java) và [`ProductStatsAndCacheEventListener`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/listener/ProductStatsAndCacheEventListener.java) tự động cập nhật `order_count` / `total_quantity` theo `OrderStatusChangedEvent` (`AFTER_COMMIT` + `REQUIRES_NEW`).
+  - **Xếp hạng 3 kịch bản, lọc `brandId` & Redis Cache**:
+    - Tạo [`ProductRecommendationCacheService`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/service/ProductRecommendationCacheService.java) cache danh sách `productId` (`rec:guest:product_ids` 10 phút, `rec:user:{userId}:product_ids` 3 phút), luôn tách biệt kiểm soát quyền `PRODUCT_PRICE_VIEW` khi map DTO.
+    - Cập nhật [`ProductServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/service/impl/ProductServiceImpl.java), [`ProductRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/repository/ProductRepository.java), [`FeaturedProductRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/repository/FeaturedProductRepository.java), [`ProductFilterParams`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/dto/ProductFilterParams.java) và [`PublicProductController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/product/controller/PublicProductController.java):
+      - User có lịch sử: Tìm kiếm gần nhất -> Đặt hàng gần nhất -> Sản phẩm khác (khử trùng lặp giữ hạng cao nhất).
+      - Khách vãng lai / user mới: Nổi bật -> Mua nhiều nhất -> Sản phẩm khác (khử trùng lặp).
+      - Tìm kiếm theo `productName`: Khớp từ khóa -> Cùng danh mục (khử trùng lặp).
+      - Hỗ trợ tham số `brandId` trên `GET /api/v1/products`.
+    - Cập nhật [`api-spec.md`](file:///d:/HMP/sales-backend/api-spec.md) (Mục 5.0.1, 5.1).
+  - **Kiểm thử**: Bổ sung [`ProductPersonalizationAndSearchTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/product/service/ProductPersonalizationAndSearchTest.java) và [`SearchTrackingAndStatsTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/search/service/SearchTrackingAndStatsTest.java) — **630/630 tests pass 100%**.
 - ✅ **API Thống Kê Công Nợ, Đơn Hàng Theo Bộ Lọc & Phân Hệ Tổng Quan Dashboard (`feature/debt`, `feature/order`, `feature/dashboard`) (Session #34 - Completed)**:
   - **Thống kê công nợ theo bộ lọc (`feature/debt`)**:
     - Tạo [`DebtStatsResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/dto/DebtStatsResponse.java), [`CustomerDebtRepositoryCustom`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/repository/CustomerDebtRepositoryCustom.java) và [`CustomerDebtRepositoryImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/debt/repository/CustomerDebtRepositoryImpl.java) tính tổng hợp `totalDebts`, `pendingDebts`, `completedDebts`, `totalRemainingAmount` theo đúng `CustomerDebtSpecification`.
