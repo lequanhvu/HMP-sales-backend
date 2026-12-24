@@ -761,6 +761,133 @@ class ProductServiceImplTest {
     }
 
     @Test
+    @DisplayName("updateVariant - Giữ nguyên đơn giá không làm mất giá cũ (không gọi bulk softDelete)")
+    void updateVariant_unchangedPrices_keepsExistingPricesWithoutBulkSoftDelete() {
+        when(productRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(product));
+
+        Unit unitMet = Unit.builder().id(1L).unitName("m").status(UnitStatus.ACTIVE).isDeleted(false).build();
+        ProductVariant existing = ProductVariant.builder()
+                .id(500L)
+                .product(product)
+                .variantName("Biến thể 1")
+                .status(VariantStatus.ACTIVE)
+                .isDeleted(false)
+                .colors(new ArrayList<>())
+                .prices(new ArrayList<>())
+                .build();
+
+        ProductPrice existingPrice = ProductPrice.builder()
+                .id(new ProductPriceId(500L, 1L))
+                .variant(existing)
+                .unit(unitMet)
+                .price(120000)
+                .isDeleted(false)
+                .build();
+        existing.getPrices().add(existingPrice);
+
+        when(productVariantRepository.findByIdAndIsDeletedFalse(500L)).thenReturn(Optional.of(existing));
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productPriceRepository.findByVariantId(500L)).thenReturn(List.of(existingPrice));
+        when(productPriceRepository.save(any(ProductPrice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+
+        ProductVariantRequest req = new ProductVariantRequest(
+                null, "Biến thể 1", null, null, null, null, Map.of(1L, 120000));
+
+        ProductVariantResponse resp = productService.updateVariant(100L, 500L, req);
+
+        verify(productPriceRepository, never()).softDeleteByVariantId(any());
+        assertThat(existingPrice.getIsDeleted()).isFalse();
+        assertThat(existingPrice.getPrice()).isEqualTo(120000);
+        assertThat(resp.prices()).hasSize(1);
+        assertThat(resp.prices().get(0).price()).isEqualTo(120000);
+    }
+
+    @Test
+    @DisplayName("updateVariant - Cập nhật bảng giá đồng bộ thêm mới, giữ lại và xóa mềm giá cũ bị bỏ")
+    void updateVariant_overwritePrices_updatesReusesAndSoftDeletesRemoved() {
+        when(productRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(product));
+
+        Unit unitMet = Unit.builder().id(1L).unitName("m").status(UnitStatus.ACTIVE).isDeleted(false).build();
+        Unit unitTam = Unit.builder().id(2L).unitName("tấm").status(UnitStatus.ACTIVE).isDeleted(false).build();
+        ProductVariant existing = ProductVariant.builder()
+                .id(500L)
+                .product(product)
+                .variantName("Biến thể 1")
+                .status(VariantStatus.ACTIVE)
+                .isDeleted(false)
+                .colors(new ArrayList<>())
+                .prices(new ArrayList<>())
+                .build();
+
+        ProductPrice priceMet = ProductPrice.builder()
+                .id(new ProductPriceId(500L, 1L))
+                .variant(existing)
+                .unit(unitMet)
+                .price(100000)
+                .isDeleted(false)
+                .build();
+        existing.getPrices().add(priceMet);
+
+        when(productVariantRepository.findByIdAndIsDeletedFalse(500L)).thenReturn(Optional.of(existing));
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productPriceRepository.findByVariantId(500L)).thenReturn(List.of(priceMet));
+        when(unitRepository.findByIdAndIsDeletedFalse(2L)).thenReturn(Optional.of(unitTam));
+        when(productPriceRepository.save(any(ProductPrice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+
+        ProductVariantRequest req = new ProductVariantRequest(
+                null, "Biến thể 1", null, null, null, null, Map.of(2L, 350000));
+
+        ProductVariantResponse resp = productService.updateVariant(100L, 500L, req);
+
+        assertThat(priceMet.getIsDeleted()).isTrue();
+        assertThat(resp.prices()).hasSize(1);
+        assertThat(resp.prices().get(0).unitName()).isEqualTo("tấm");
+        assertThat(resp.prices().get(0).price()).isEqualTo(350000);
+    }
+
+    @Test
+    @DisplayName("updateVariant - Truyền prices rỗng sẽ xóa mềm toàn bộ giá cũ")
+    void updateVariant_emptyPrices_clearsAllExistingPrices() {
+        when(productRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(product));
+
+        Unit unitMet = Unit.builder().id(1L).unitName("m").status(UnitStatus.ACTIVE).isDeleted(false).build();
+        ProductVariant existing = ProductVariant.builder()
+                .id(500L)
+                .product(product)
+                .variantName("Biến thể 1")
+                .status(VariantStatus.ACTIVE)
+                .isDeleted(false)
+                .colors(new ArrayList<>())
+                .prices(new ArrayList<>())
+                .build();
+
+        ProductPrice priceMet = ProductPrice.builder()
+                .id(new ProductPriceId(500L, 1L))
+                .variant(existing)
+                .unit(unitMet)
+                .price(100000)
+                .isDeleted(false)
+                .build();
+        existing.getPrices().add(priceMet);
+
+        when(productVariantRepository.findByIdAndIsDeletedFalse(500L)).thenReturn(Optional.of(existing));
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productPriceRepository.findByVariantId(500L)).thenReturn(List.of(priceMet));
+        when(productPriceRepository.save(any(ProductPrice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+
+        ProductVariantRequest req = new ProductVariantRequest(
+                null, "Biến thể 1", null, null, null, null, Map.of());
+
+        ProductVariantResponse resp = productService.updateVariant(100L, 500L, req);
+
+        assertThat(priceMet.getIsDeleted()).isTrue();
+        assertThat(resp.prices()).isEmpty();
+    }
+
+    @Test
     @DisplayName("createProduct - Thiếu productTypeId ném BusinessRuleException")
     void createProduct_missingProductTypeId_throwsBusinessRuleException() {
         when(categoryRepository.findByIdAndIsDeletedFalse(10L)).thenReturn(Optional.of(category));

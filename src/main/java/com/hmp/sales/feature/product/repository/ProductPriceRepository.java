@@ -19,6 +19,14 @@ import java.util.Optional;
 public interface ProductPriceRepository extends JpaRepository<ProductPrice, ProductPriceId> {
 
     /**
+     * Lấy toàn bộ bản ghi bảng giá của một biến thể (bao gồm cả bản ghi đã xóa mềm).
+     *
+     * @param variantId ID biến thể sản phẩm
+     * @return danh sách toàn bộ bảng giá của biến thể
+     */
+    List<ProductPrice> findByVariantId(Long variantId);
+
+    /**
      * Lấy danh sách bảng giá chưa xóa của một biến thể sản phẩm.
      *
      * @param variantId ID biến thể sản phẩm

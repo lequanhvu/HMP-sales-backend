@@ -106,6 +106,7 @@ public class Product {
      * Danh sách biến thể sản phẩm (theo loại sóng, độ dày...).
      */
     @OneToMany(mappedBy = "product", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OrderBy("id ASC")
     @Builder.Default
     private List<ProductVariant> variants = new ArrayList<>();
 

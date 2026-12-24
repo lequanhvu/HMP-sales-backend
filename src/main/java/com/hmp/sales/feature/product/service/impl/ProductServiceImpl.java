@@ -1219,21 +1219,74 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /**
-     * Cập nhật bảng giá của biến thể (xóa cũ, thêm mới).
+     * Cập nhật bảng giá của biến thể theo cơ chế đồng bộ danh sách giá hiện có.
+     * <p>
+     * Đồng bộ cả bản ghi trong cơ sở dữ liệu lẫn collection {@code variant.getPrices()} trong bộ nhớ
+     * bằng entity được quản lý bởi Persistence Context (tránh bulk JPQL {@code softDeleteByVariantId}
+     * làm lệch L1 Cache khiến Hibernate bỏ qua câu lệnh {@code UPDATE} khi giá không đổi).
      *
      * @param variant entity biến thể
      * @param prices  map từ unitId → price (VND integer)
      */
     private void updatePricesForVariant(ProductVariant variant, Map<Long, Integer> prices) {
-        productPriceRepository.softDeleteByVariantId(variant.getId());
-        for (Map.Entry<Long, Integer> entry : prices.entrySet()) {
-            Unit unit = unitRepository.findByIdAndIsDeletedFalse(entry.getKey())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn vị tính ID: " + entry.getKey()));
-            ProductPriceId ppId = new ProductPriceId(variant.getId(), entry.getKey());
-            ProductPrice pp = ProductPrice.builder()
-                    .id(ppId).variant(variant).unit(unit).price(entry.getValue()).isDeleted(false).build();
-            productPriceRepository.save(pp);
+        Map<Long, Integer> targetPrices = new LinkedHashMap<>();
+        if (prices != null) {
+            for (Map.Entry<Long, Integer> entry : prices.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    targetPrices.put(entry.getKey(), entry.getValue());
+                }
+            }
         }
+
+        List<ProductPrice> existingPrices = productPriceRepository.findByVariantId(variant.getId());
+        Map<Long, ProductPrice> existingByUnitId = new LinkedHashMap<>();
+        for (ProductPrice pp : existingPrices) {
+            Long existingUnitId = pp.getId() != null ? pp.getId().getUnitId()
+                    : (pp.getUnit() != null ? pp.getUnit().getId() : null);
+            if (existingUnitId != null) {
+                existingByUnitId.put(existingUnitId, pp);
+            }
+        }
+
+        List<ProductPrice> updatedPrices = new ArrayList<>();
+
+        for (ProductPrice existing : existingPrices) {
+            Long existingUnitId = existing.getId() != null ? existing.getId().getUnitId()
+                    : (existing.getUnit() != null ? existing.getUnit().getId() : null);
+            if (existingUnitId != null && !targetPrices.containsKey(existingUnitId)) {
+                if (!Boolean.TRUE.equals(existing.getIsDeleted())) {
+                    existing.setIsDeleted(true);
+                    productPriceRepository.save(existing);
+                }
+                updatedPrices.add(existing);
+            }
+        }
+
+        for (Map.Entry<Long, Integer> entry : targetPrices.entrySet()) {
+            Long unitId = entry.getKey();
+            Integer priceValue = entry.getValue();
+            ProductPrice existing = existingByUnitId.get(unitId);
+            if (existing != null) {
+                existing.setPrice(priceValue);
+                existing.setIsDeleted(false);
+                existing = productPriceRepository.save(existing);
+                updatedPrices.add(existing);
+            } else {
+                Unit unit = unitRepository.findByIdAndIsDeletedFalse(unitId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn vị tính ID: " + unitId));
+                ProductPriceId ppId = new ProductPriceId(variant.getId(), unitId);
+                ProductPrice pp = ProductPrice.builder()
+                        .id(ppId).variant(variant).unit(unit).price(priceValue).isDeleted(false).build();
+                updatedPrices.add(productPriceRepository.save(pp));
+            }
+        }
+
+        if (variant.getPrices() == null) {
+            variant.setPrices(new ArrayList<>());
+        } else {
+            variant.getPrices().clear();
+        }
+        variant.getPrices().addAll(updatedPrices);
     }
 
     /**
