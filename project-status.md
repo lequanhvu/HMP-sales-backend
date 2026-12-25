@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-23 | By: @antigravity | Session: #35
+> Last updated: 2026-12-25 | By: @antigravity | Session: #36
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,15 @@
 ---
 
 ## Completed
+- ✅ **Chỉnh Sửa Thông Tin Nhận Hàng & Khách Hàng Sau Khi Đặt Đơn Hàng Cho 3 Role (`feature/order`) (Session #36 - Completed)**:
+  - **DTO & API Endpoints**:
+    - Tạo [`UpdateOrderDeliveryInfoRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/UpdateOrderDeliveryInfoRequest.java) và endpoint `PATCH /api/v1/orders/{orderId}/delivery-info` trong [`CustomerOrderController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/controller/CustomerOrderController.java).
+    - Tạo [`ManagerUpdateOrderInfoRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/ManagerUpdateOrderInfoRequest.java) và endpoint `PATCH /api/v1/manager/orders/{orderId}/delivery-info` trong [`ManagerOrderController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/controller/ManagerOrderController.java).
+    - Khai báo quyền `ORDER_UPDATE_OWN` và `ORDER_MANAGER_UPDATE` trong [`DataInitializer`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/DataInitializer.java), cập nhật [`api-spec.md`](file:///d:/HMP/sales-backend/api-spec.md) (Mục 8.7, 11.8).
+  - **Nghiệp vụ & Kiểm thử**:
+    - [`CustomerOrderServiceImpl.updateOwnOrderDeliveryInfo`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/service/impl/CustomerOrderServiceImpl.java): chỉ cho phép khi đơn hàng ở trạng thái `PENDING`, kiểm tra OTP khi đổi sang SĐT mới (nếu SMS bật), hỗ trợ đổi `addressId` từ sổ địa chỉ kèm kiểm tra bán kính giao hàng `SHIPPING`, ghi `OrderStatusHistory` và `SystemAuditEvent`.
+    - [`ManagerOrderServiceImpl.updateOrderInfo`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/service/impl/ManagerOrderServiceImpl.java): cho phép cập nhật `customerId`, `receiverName`, `receiverPhone`, `shippingAddress` ở mọi trạng thái ngoại trừ `COMPLETED` và `CANCELLED`; tự động đồng bộ `customer` trên `CustomerDebt` nếu đơn đã phát sinh công nợ; ghi `OrderStatusHistory` và `SystemAuditEvent`.
+    - Bổ sung unit tests trong [`CustomerOrderServiceImplTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/order/service/CustomerOrderServiceImplTest.java) và [`ManagerOrderServiceImplTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/order/service/ManagerOrderServiceImplTest.java) — **644/644 tests pass 100%**.
 - ✅ **Cá Nhân Hóa Danh Sách Sản Phẩm, Tìm Kiếm Mở Rộng Cùng Danh Mục, Lọc `brandId` & Redis Cache (`feature/product`, `feature/search`) (Session #35 - Completed)**:
   - **Cơ sở dữ liệu (Flyway `V6`)**:
     - Tạo [`V6__add_personalization_and_product_stats.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V6__add_personalization_and_product_stats.sql): tạo bảng `user_product_search_history` (`UNIQUE (user_id, product_id)`), bảng `product_stats` (kèm backfill từ `orders` + `order_items`), và các index tối ưu cho `orders` và `order_items`.

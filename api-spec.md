@@ -1613,6 +1613,25 @@ Hoặc khi đơn do Quản lý hủy:
 }
 ```
 
+## 8.7 Update delivery info (Customer)
+
+```http
+PATCH /api/v1/orders/{orderId}/delivery-info
+```
+
+Khách hàng cập nhật tên người nhận, số điện thoại người nhận và địa chỉ nhận hàng (qua `addressId` từ sổ địa chỉ).
+- **Ràng buộc:** Chỉ cho phép khi đơn hàng thuộc về chính khách hàng và đang ở trạng thái `PENDING`. Nếu đổi sang SĐT mới khác SĐT tài khoản khi kênh SMS đang bật, yêu cầu SĐT đó đã được xác thực OTP. Nếu truyền `addressId` và `deliveryMethod == SHIPPING`, kiểm tra bán kính giao hàng hợp lệ.
+
+### Request example
+
+```json
+{
+  "receiverName": "Nguyễn Văn B",
+  "receiverPhone": "0987654321",
+  "addressId": 12
+}
+```
+
 ---
 
 # 9. Manager category APIs
@@ -3085,6 +3104,26 @@ Authorization: Bearer <manager_jwt>
   "data": null,
   "message": "Không thể hoàn tác đơn hàng không ở trạng thái CANCELLED. Trạng thái hiện tại: CONFIRMED",
   "timestamp": "2026-10-01T10:00:00"
+}
+```
+
+## 11.8 Update order info (Manager / Admin)
+
+```http
+PATCH /api/v1/manager/orders/{orderId}/delivery-info
+```
+
+Admin hoặc Quản lý cập nhật khách hàng (`customerId`), người nhận, số điện thoại người nhận và địa chỉ giao hàng cho đơn hàng.
+- **Ràng buộc:** Được phép ở mọi trạng thái ngoại trừ `COMPLETED` và `CANCELLED`. Nếu `customerId` thay đổi và đơn hàng đã phát sinh công nợ (`customer_debts`), hệ thống tự động đồng bộ `customer` sang khách hàng mới.
+
+### Request example
+
+```json
+{
+  "customerId": 25,
+  "receiverName": "Trần Văn C",
+  "receiverPhone": "0912345678",
+  "shippingAddress": "Số 10 Đường Giải Phóng, Hà Nội"
 }
 ```
 

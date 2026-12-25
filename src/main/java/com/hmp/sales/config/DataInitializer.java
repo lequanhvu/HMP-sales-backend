@@ -256,6 +256,7 @@ public class DataInitializer implements ApplicationRunner {
             // --- ORDER module ---
             new Object[]{"ORDER_CREATE",              "ORDER",    "/api/v1/orders",                               "POST",   "Tạo đơn hàng mới"},
             new Object[]{"ORDER_VIEW_OWN",            "ORDER",    "/api/v1/orders/**",                            "GET",    "Xem danh sách và chi tiết đơn hàng của chính mình"},
+            new Object[]{"ORDER_UPDATE_OWN",          "ORDER",    "/api/v1/orders/**/delivery-info",              "PATCH",  "Khách hàng cập nhật thông tin nhận hàng khi đơn chờ xác nhận"},
             new Object[]{"ORDER_CANCEL_OWN",          "ORDER",    "/api/v1/orders/**/cancel",                     "POST",   "Hủy đơn hàng của chính mình (trong cửa sổ cho phép)"},
             new Object[]{"ORDER_OTP_REQUEST",         "ORDER",    "/api/v1/orders/otp/request",                   "POST",   "Gửi mã OTP xác thực số điện thoại"},
             new Object[]{"ORDER_OTP_VERIFY",          "ORDER",    "/api/v1/orders/otp/verify",                    "POST",   "Xác minh mã OTP số điện thoại"},
@@ -269,6 +270,7 @@ public class DataInitializer implements ApplicationRunner {
             new Object[]{"ORDER_UNDO_CANCEL_OWN",     "ORDER",    "/api/v1/orders/**/undo-cancel",                "POST",   "Khách hàng hoàn tác hủy đơn hàng của chính mình (trong thời hạn 60 phút)"},
             new Object[]{"ORDER_UNDO_CANCEL_ANY",     "ORDER",    "/api/v1/manager/orders/**/undo-cancel",        "POST",   "Quản lý hoàn tác hủy đơn hàng do Quản lý/Admin hủy"},
             new Object[]{"ORDER_STATUS_UPDATE",       "ORDER",    "/api/v1/manager/orders/**/status",             "PATCH",  "Cập nhật trạng thái đơn hàng"},
+            new Object[]{"ORDER_MANAGER_UPDATE",      "ORDER",    "/api/v1/manager/orders/**/delivery-info",      "PATCH",  "Admin/Quản lý cập nhật thông tin khách hàng, người nhận, địa chỉ đơn hàng"},
             // --- USER module ---
             new Object[]{"USER_VIEW_ALL",             "USER",     "/api/v1/admin/users",                          "GET",    "Xem danh sách tài khoản người dùng"},
             new Object[]{"USER_SUGGESTIONS_VIEW",     "USER",     "/api/v1/admin/users/suggestions",              "GET",    "Tìm kiếm gợi ý người dùng trong RAM"},
@@ -388,8 +390,8 @@ public class DataInitializer implements ApplicationRunner {
             "COLOR_VIEW_ALL", "COLOR_CREATE", "COLOR_UPDATE", "COLOR_LOCK", "COLOR_UNLOCK", "COLOR_DELETE",
             "USER_VIEW_ALL", "USER_SUGGESTIONS_VIEW", "USER_VIEW_DETAIL", "USER_ADDRESS_VIEW", "USER_ORDER_VIEW", "USER_LOCK", "USER_UNLOCK", "USER_DELETE", "MANAGER_CREATE",
             "MANAGER_USER_VIEW_ALL", "MANAGER_USER_SUGGESTIONS_VIEW", "MANAGER_USER_VIEW_DETAIL", "MANAGER_USER_ADDRESS_VIEW", "MANAGER_USER_ORDER_VIEW", "MANAGER_USER_LOCK", "MANAGER_USER_UNLOCK",
-            "ORDER_VIEW_ALL", "ORDER_MANAGER_CREATE", "ORDER_CALCULATE", "ORDER_CONFIRM", "ORDER_CANCEL_ANY", "ORDER_STATUS_UPDATE",
-            "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN", "ORDER_UNDO_CANCEL_ANY",
+            "ORDER_VIEW_ALL", "ORDER_MANAGER_CREATE", "ORDER_MANAGER_UPDATE", "ORDER_CALCULATE", "ORDER_CONFIRM", "ORDER_CANCEL_ANY", "ORDER_STATUS_UPDATE",
+            "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_UPDATE_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN", "ORDER_UNDO_CANCEL_ANY",
             "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_OTP_CONFIG_VIEW", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
             "NOTIFICATION_PLATFORM_VIEW", "NOTIFICATION_PLATFORM_UPDATE",
@@ -408,8 +410,8 @@ public class DataInitializer implements ApplicationRunner {
             "PRODUCT_VARIANT_CREATE", "PRODUCT_VARIANT_UPDATE", "PRODUCT_VARIANT_LOCK", "PRODUCT_VARIANT_UNLOCK", "PRODUCT_VARIANT_DELETE",
             "FEATURED_PRODUCT_VIEW_ALL", "FEATURED_PRODUCT_MANAGE", "FEATURED_PRODUCT_UPDATE", "FEATURED_PRODUCT_DELETE",
             "PRODUCT_CATEGORY_VIEW", "PRODUCT_CATEGORY_CREATE", "PRODUCT_CATEGORY_UPDATE", "PRODUCT_CATEGORY_LOCK", "PRODUCT_CATEGORY_UNLOCK", "PRODUCT_CATEGORY_DELETE",
-            "ORDER_VIEW_ALL", "ORDER_MANAGER_CREATE", "ORDER_CALCULATE", "ORDER_CONFIRM", "ORDER_CANCEL_ANY", "ORDER_STATUS_UPDATE",
-            "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN", "ORDER_UNDO_CANCEL_ANY",
+            "ORDER_VIEW_ALL", "ORDER_MANAGER_CREATE", "ORDER_MANAGER_UPDATE", "ORDER_CALCULATE", "ORDER_CONFIRM", "ORDER_CANCEL_ANY", "ORDER_STATUS_UPDATE",
+            "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_UPDATE_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN", "ORDER_UNDO_CANCEL_ANY",
             "MANAGER_USER_VIEW_ALL", "MANAGER_USER_SUGGESTIONS_VIEW", "MANAGER_USER_VIEW_DETAIL", "MANAGER_USER_ADDRESS_VIEW", "MANAGER_USER_ORDER_VIEW", "MANAGER_USER_LOCK", "MANAGER_USER_UNLOCK",
             "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_OTP_CONFIG_VIEW", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
@@ -421,7 +423,7 @@ public class DataInitializer implements ApplicationRunner {
 
     private static final Set<String> CUSTOMER_PERMISSIONS = Set.of(
             "PRODUCT_VIEW",
-            "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN",
+            "ORDER_CREATE", "ORDER_VIEW_OWN", "ORDER_UPDATE_OWN", "ORDER_CANCEL_OWN", "ORDER_UNDO_CANCEL_OWN",
             "ORDER_OTP_REQUEST", "ORDER_OTP_VERIFY",
             "ME_OTP_REQUEST", "ME_OTP_VERIFY",
             "ME_PROFILE_VIEW", "ME_PROFILE_UPDATE", "ME_OTP_CONFIG_VIEW", "ME_ADDRESS_VIEW", "ME_ADDRESS_CREATE", "ME_ADDRESS_UPDATE", "ME_ADDRESS_DELETE",

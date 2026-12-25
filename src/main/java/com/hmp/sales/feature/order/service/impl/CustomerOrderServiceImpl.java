@@ -5,6 +5,7 @@ import com.hmp.sales.common.exception.InvalidOrderStateException;
 import com.hmp.sales.common.exception.OtpVerificationException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.response.PageResponse;
+import com.hmp.sales.common.util.AuditValueUtils;
 import com.hmp.sales.common.util.DateUtils;
 import com.hmp.sales.feature.delivery.service.DeliveryService;
 import com.hmp.sales.feature.notification.event.OrderStatusChangedEvent;
@@ -17,6 +18,8 @@ import com.hmp.sales.feature.order.dto.OrderItemRequest;
 import com.hmp.sales.feature.order.dto.OrderItemResponse;
 import com.hmp.sales.feature.order.dto.OrderStatusHistoryResponse;
 import com.hmp.sales.feature.order.dto.OrderSummaryResponse;
+import com.hmp.sales.feature.order.dto.UpdateOrderDeliveryInfoRequest;
+import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.order.entity.DeliveryMethod;
 import com.hmp.sales.feature.order.entity.Order;
 import com.hmp.sales.feature.order.entity.OrderItem;
@@ -65,7 +68,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -642,6 +647,98 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         if (Instant.now().isAfter(deadline) && order.getStatus() == OrderStatus.CONFIRMED) {
             throw new BusinessRuleException("Đã quá thời hạn " + cancellationWindow + " phút cho phép hủy đơn hàng. Vui lòng liên hệ bộ phận hỗ trợ.");
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public OrderDetailResponse updateOwnOrderDeliveryInfo(
+            Long customerId,
+            Long orderId,
+            UpdateOrderDeliveryInfoRequest request) {
+        Order order = orderRepository.findByIdAndCustomerIdAndIsDeletedFalse(orderId, customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng ID: " + orderId));
+
+        if (order.getStatus() != OrderStatus.PENDING) {
+            throw new InvalidOrderStateException(
+                    "Chỉ có thể chỉnh sửa thông tin nhận hàng khi đơn hàng đang ở trạng thái Chờ xác nhận (PENDING).");
+        }
+
+        User customer = userRepository.findById(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin khách hàng ID: " + customerId));
+
+        String newReceiverName = request.receiverName().trim();
+        String newReceiverPhone = request.receiverPhone().trim();
+
+        if (!newReceiverPhone.equals(order.getReceiverPhone())) {
+            validatePhoneOtp(customer, newReceiverPhone);
+        }
+
+        Map<String, Object> oldSnapshot = new LinkedHashMap<>();
+        oldSnapshot.put("receiverName", order.getReceiverName());
+        oldSnapshot.put("receiverPhone", order.getReceiverPhone());
+        oldSnapshot.put("shippingAddress", order.getShippingAddress());
+
+        if (request.addressId() != null) {
+            CustomerAddress address = resolveCustomerAddress(customerId, request.addressId());
+            if (order.getDeliveryMethod() == DeliveryMethod.SHIPPING && deliveryService != null) {
+                if (address.getLatitude() == null || address.getLongitude() == null) {
+                    throw new BusinessRuleException(
+                            "Địa chỉ nhận hàng chưa có tọa độ vị trí ghim trên bản đồ. "
+                            + "Vui lòng cập nhật vị trí bản đồ cho địa chỉ này để xưởng tính toán phạm vi phục vụ.");
+                }
+                BigDecimal distanceKm = deliveryService.validateDeliveryLocation(address.getLatitude(), address.getLongitude());
+                order.setDeliveryDistanceKm(distanceKm);
+            }
+            order.setShippingAddress(address.getAddressLine().trim());
+            order.setDeliveryLatitude(address.getLatitude());
+            order.setDeliveryLongitude(address.getLongitude());
+        }
+
+        order.setReceiverName(newReceiverName);
+        order.setReceiverPhone(newReceiverPhone);
+        Order updatedOrder = orderRepository.save(order);
+
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .order(updatedOrder)
+                .fromStatus(OrderStatus.PENDING)
+                .toStatus(OrderStatus.PENDING)
+                .changedBy(customer)
+                .reason("Khách hàng cập nhật thông tin nhận hàng")
+                .createdAt(Instant.now())
+                .build();
+        orderStatusHistoryRepository.save(history);
+
+        Map<String, Object> newSnapshot = new LinkedHashMap<>();
+        newSnapshot.put("receiverName", updatedOrder.getReceiverName());
+        newSnapshot.put("receiverPhone", updatedOrder.getReceiverPhone());
+        newSnapshot.put("shippingAddress", updatedOrder.getShippingAddress());
+
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    customerId,
+                    "ORDER_DELIVERY_INFO_UPDATED",
+                    "ORDER",
+                    updatedOrder.getId(),
+                    String.format("Khách hàng cập nhật thông tin nhận hàng cho đơn #%d", updatedOrder.getId()),
+                    AuditValueUtils.toJson(oldSnapshot),
+                    AuditValueUtils.toJson(newSnapshot)));
+        }
+
+        List<OrderItem> items = orderItemRepository.findByOrderIdAndIsDeletedFalse(orderId);
+        List<OrderStatusHistory> histories = orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtAsc(orderId);
+        boolean hidePrice = shouldHidePrice(updatedOrder);
+
+        List<OrderItemResponse> itemResponses = items.stream()
+                .map(i -> OrderItemResponse.fromEntity(i, hidePrice))
+                .toList();
+        List<OrderStatusHistoryResponse> historyResponses = histories.stream()
+                .map(OrderStatusHistoryResponse::fromEntity)
+                .toList();
+
+        return OrderDetailResponse.fromEntity(updatedOrder, itemResponses, historyResponses, hidePrice);
     }
 }
 

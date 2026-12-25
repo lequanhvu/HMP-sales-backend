@@ -12,6 +12,7 @@ import com.hmp.sales.feature.order.dto.CreateOrderRequest;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.OrderFilterRequest;
 import com.hmp.sales.feature.order.dto.OrderItemRequest;
+import com.hmp.sales.feature.order.dto.UpdateOrderDeliveryInfoRequest;
 import com.hmp.sales.feature.order.dto.OrderSummaryResponse;
 import com.hmp.sales.feature.order.entity.DeliveryMethod;
 import com.hmp.sales.feature.order.entity.Order;
@@ -1114,6 +1115,82 @@ class CustomerOrderServiceImplTest {
         assertThat(response).isNotNull();
         assertThat(response.deliveryMethod()).isEqualTo(DeliveryMethod.PICKUP);
         org.mockito.Mockito.verifyNoInteractions(mockDeliveryService);
+    }
+
+    @Test
+    @DisplayName("updateOwnOrderDeliveryInfo - Khách hàng cập nhật thông tin nhận hàng và địa chỉ mới khi PENDING thành công")
+    void updateOwnOrderDeliveryInfo_whenPendingAndNewAddress_success() {
+        DeliveryService mockDeliveryService = org.mockito.Mockito.mock(DeliveryService.class);
+        CustomerOrderServiceImpl serviceWithDelivery = new CustomerOrderServiceImpl(
+                orderRepository, orderItemRepository, orderStatusHistoryRepository,
+                userRepository, productRepository, productVariantRepository,
+                colorRepository, unitRepository, productColorRepository, productPriceRepository,
+                phoneOtpService, systemSettingService, customerAddressRepository,
+                permissionEvaluationService, eventPublisher, mockDeliveryService
+        );
+
+        Order pendingOrder = Order.builder()
+                .id(105L)
+                .customer(sampleCustomer)
+                .status(OrderStatus.PENDING)
+                .receiverName("Tên cũ")
+                .receiverPhone("0987654321")
+                .shippingAddress("Địa chỉ cũ")
+                .deliveryMethod(DeliveryMethod.SHIPPING)
+                .isDeleted(false)
+                .build();
+
+        CustomerAddress newAddress = CustomerAddress.builder()
+                .id(8L)
+                .customer(sampleCustomer)
+                .addressLine("Số 99 Đường Mới, Hà Nội")
+                .latitude(new BigDecimal("21.02850000"))
+                .longitude(new BigDecimal("105.85420000"))
+                .isDefault(true)
+                .build();
+
+        UpdateOrderDeliveryInfoRequest request = new UpdateOrderDeliveryInfoRequest(
+                "Nguyễn Văn B", "0987654321", 8L
+        );
+
+        when(orderRepository.findByIdAndCustomerIdAndIsDeletedFalse(105L, 1L)).thenReturn(Optional.of(pendingOrder));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(sampleCustomer));
+        when(customerAddressRepository.findByIdAndCustomerIdAndIsDeletedFalse(8L, 1L)).thenReturn(Optional.of(newAddress));
+        when(mockDeliveryService.validateDeliveryLocation(newAddress.getLatitude(), newAddress.getLongitude()))
+                .thenReturn(new BigDecimal("5.40"));
+        when(orderRepository.save(any(Order.class))).thenAnswer(i -> i.getArgument(0));
+        when(orderItemRepository.findByOrderIdAndIsDeletedFalse(105L)).thenReturn(List.of());
+        when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtAsc(105L)).thenReturn(List.of());
+
+        OrderDetailResponse response = serviceWithDelivery.updateOwnOrderDeliveryInfo(1L, 105L, request);
+
+        assertThat(response.receiverName()).isEqualTo("Nguyễn Văn B");
+        assertThat(response.shippingAddress()).isEqualTo("Số 99 Đường Mới, Hà Nội");
+        assertThat(response.deliveryDistanceKm()).isEqualByComparingTo("5.40");
+    }
+
+    @Test
+    @DisplayName("updateOwnOrderDeliveryInfo - Từ chối khi đơn hàng không ở trạng thái PENDING")
+    void updateOwnOrderDeliveryInfo_whenNotPending_throwsInvalidOrderStateException() {
+        Order confirmedOrder = Order.builder()
+                .id(106L)
+                .customer(sampleCustomer)
+                .status(OrderStatus.CONFIRMED)
+                .receiverName("Tên cũ")
+                .receiverPhone("0987654321")
+                .shippingAddress("Địa chỉ cũ")
+                .isDeleted(false)
+                .build();
+
+        UpdateOrderDeliveryInfoRequest request = new UpdateOrderDeliveryInfoRequest(
+                "Nguyễn Văn B", "0987654321", null
+        );
+
+        when(orderRepository.findByIdAndCustomerIdAndIsDeletedFalse(106L, 1L)).thenReturn(Optional.of(confirmedOrder));
+
+        assertThatThrownBy(() -> customerOrderService.updateOwnOrderDeliveryInfo(1L, 106L, request))
+                .isInstanceOf(InvalidOrderStateException.class)
+                .hasMessageContaining("PENDING");
     }
 }
 

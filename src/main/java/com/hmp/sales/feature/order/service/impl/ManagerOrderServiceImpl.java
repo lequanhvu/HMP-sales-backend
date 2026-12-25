@@ -14,6 +14,7 @@ import com.hmp.sales.feature.order.dto.ManagerCreateOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderStatsResponse;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.order.dto.ManagerUpdateOrderInfoRequest;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.OrderItemPriceRequest;
 import com.hmp.sales.feature.order.dto.OrderItemRequest;
@@ -812,6 +813,91 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
             itemsToSave.add(orderItemRepository.save(item));
         }
         return itemsToSave;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public OrderDetailResponse updateOrderInfo(Long actorId, Long orderId, ManagerUpdateOrderInfoRequest request) {
+        Order order = orderRepository.findByIdAndIsDeletedFalse(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng ID: " + orderId));
+
+        if (order.getStatus() == OrderStatus.COMPLETED || order.getStatus() == OrderStatus.CANCELLED) {
+            throw new InvalidOrderStateException(
+                    "Không thể chỉnh sửa thông tin đơn hàng đang ở trạng thái '" + order.getStatus() + "'.");
+        }
+
+        User actor = userRepository.findById(actorId)
+                .filter(u -> !Boolean.TRUE.equals(u.getIsDeleted()))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người thực hiện ID: " + actorId));
+
+        User newCustomer = userRepository.findById(request.customerId())
+                .filter(u -> !Boolean.TRUE.equals(u.getIsDeleted()))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin khách hàng ID: " + request.customerId()));
+
+        String newReceiverName = request.receiverName().trim();
+        String newReceiverPhone = request.receiverPhone().trim();
+        String newShippingAddress = request.shippingAddress().trim();
+
+        Map<String, Object> oldSnapshot = new java.util.LinkedHashMap<>();
+        oldSnapshot.put("customerId", order.getCustomer() != null ? order.getCustomer().getId() : null);
+        oldSnapshot.put("receiverName", order.getReceiverName());
+        oldSnapshot.put("receiverPhone", order.getReceiverPhone());
+        oldSnapshot.put("shippingAddress", order.getShippingAddress());
+
+        boolean customerChanged = order.getCustomer() == null || !order.getCustomer().getId().equals(newCustomer.getId());
+        if (customerChanged) {
+            order.setCustomer(newCustomer);
+            if (customerDebtRepository != null) {
+                customerDebtRepository.findByOrderIdAndIsDeletedFalse(orderId).ifPresent(debt -> {
+                    debt.setCustomer(newCustomer);
+                    customerDebtRepository.save(debt);
+                });
+            }
+        }
+
+        if (!newShippingAddress.equals(order.getShippingAddress())) {
+            order.setDeliveryLatitude(null);
+            order.setDeliveryLongitude(null);
+            order.setDeliveryDistanceKm(null);
+        }
+
+        order.setReceiverName(newReceiverName);
+        order.setReceiverPhone(newReceiverPhone);
+        order.setShippingAddress(newShippingAddress);
+        Order savedOrder = orderRepository.save(order);
+
+        OrderStatus currentStatus = savedOrder.getStatus();
+        OrderStatusHistory history = OrderStatusHistory.builder()
+                .order(savedOrder)
+                .fromStatus(currentStatus)
+                .toStatus(currentStatus)
+                .changedBy(actor)
+                .reason("Nhân viên cập nhật thông tin đơn hàng")
+                .createdAt(Instant.now())
+                .build();
+        orderStatusHistoryRepository.save(history);
+
+        Map<String, Object> newSnapshot = new java.util.LinkedHashMap<>();
+        newSnapshot.put("customerId", newCustomer.getId());
+        newSnapshot.put("receiverName", savedOrder.getReceiverName());
+        newSnapshot.put("receiverPhone", savedOrder.getReceiverPhone());
+        newSnapshot.put("shippingAddress", savedOrder.getShippingAddress());
+
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(SystemAuditEvent.withChange(
+                    actorId,
+                    "ORDER_INFO_UPDATED_BY_STAFF",
+                    "ORDER",
+                    savedOrder.getId(),
+                    String.format("Nhân viên cập nhật thông tin đơn hàng #%d", savedOrder.getId()),
+                    AuditValueUtils.toJson(oldSnapshot),
+                    AuditValueUtils.toJson(newSnapshot)));
+        }
+
+        return buildOrderDetailResponse(savedOrder);
     }
 }
 

@@ -11,6 +11,7 @@ import com.hmp.sales.feature.order.dto.ManagerCreateOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderStatsResponse;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.order.dto.ManagerUpdateOrderInfoRequest;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.UpdateOrderStatusRequest;
 import com.hmp.sales.feature.order.entity.OrderStatus;
@@ -251,5 +252,25 @@ public class ManagerOrderController {
         Long managerId = SecurityUtils.extractUserId(authentication);
         OrderDetailResponse result = managerOrderService.undoCancelOrder(managerId, orderId);
         return ResponseEntity.ok(ApiSuccessResponse.success("Hoàn tác hủy đơn hàng thành công.", result));
+    }
+
+    /**
+     * Admin hoặc Quản lý cập nhật thông tin đơn hàng (khách hàng, người nhận, SĐT, địa chỉ)
+     * ở mọi trạng thái ngoại trừ {@code COMPLETED} và {@code CANCELLED}.
+     *
+     * @param orderId        ID đơn hàng cần cập nhật
+     * @param request        thông tin đơn hàng mới
+     * @param authentication thông tin xác thực của Admin/Manager
+     * @return chi tiết đơn hàng sau khi cập nhật
+     */
+    @PatchMapping("/{orderId}/delivery-info")
+    public ResponseEntity<ApiSuccessResponse<OrderDetailResponse>> updateOrderInfo(
+            @PathVariable Long orderId,
+            @Valid @RequestBody ManagerUpdateOrderInfoRequest request,
+            Authentication authentication
+    ) {
+        Long actorId = SecurityUtils.extractUserId(authentication);
+        OrderDetailResponse result = managerOrderService.updateOrderInfo(actorId, orderId, request);
+        return ResponseEntity.ok(ApiSuccessResponse.success("Cập nhật thông tin đơn hàng thành công.", result));
     }
 }

@@ -7,6 +7,7 @@ import com.hmp.sales.feature.order.dto.ManagerCreateOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderStatsResponse;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.order.dto.ManagerUpdateOrderInfoRequest;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.UpdateOrderStatusRequest;
 import org.springframework.data.domain.Pageable;
@@ -115,5 +116,16 @@ public interface ManagerOrderService {
      * @return {@link OrderDetailResponse} chi tiết đơn hàng sau khi hoàn tác
      */
     OrderDetailResponse undoCancelOrder(Long managerId, Long orderId);
+
+    /**
+     * Admin hoặc Quản lý cập nhật thông tin đơn hàng (khách hàng, người nhận, SĐT, địa chỉ)
+     * ở mọi trạng thái ngoại trừ {@code COMPLETED} và {@code CANCELLED}.
+     *
+     * @param actorId ID nhân viên (Admin/Manager) thực hiện cập nhật
+     * @param orderId ID đơn hàng cần cập nhật
+     * @param request thông tin đơn hàng mới
+     * @return {@link OrderDetailResponse} chi tiết đơn hàng sau khi cập nhật
+     */
+    OrderDetailResponse updateOrderInfo(Long actorId, Long orderId, ManagerUpdateOrderInfoRequest request);
 }
 

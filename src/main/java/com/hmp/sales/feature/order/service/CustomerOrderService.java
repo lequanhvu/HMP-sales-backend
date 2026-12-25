@@ -6,6 +6,7 @@ import com.hmp.sales.feature.order.dto.CreateOrderRequest;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.OrderFilterRequest;
 import com.hmp.sales.feature.order.dto.OrderSummaryResponse;
+import com.hmp.sales.feature.order.dto.UpdateOrderDeliveryInfoRequest;
 import org.springframework.data.domain.Pageable;
 
 /**
@@ -69,5 +70,16 @@ public interface CustomerOrderService {
      * @return {@link OrderDetailResponse} chi tiết đơn hàng sau khi hoàn tác
      */
     OrderDetailResponse undoCancelOrder(Long customerId, Long orderId);
+
+    /**
+     * Khách hàng cập nhật thông tin nhận hàng (tên người nhận, SĐT người nhận, địa chỉ)
+     * khi đơn hàng đang ở trạng thái {@code PENDING}.
+     *
+     * @param customerId ID khách hàng sở hữu đơn hàng
+     * @param orderId    ID đơn hàng cần cập nhật
+     * @param request    thông tin nhận hàng mới
+     * @return {@link OrderDetailResponse} chi tiết đơn hàng sau khi cập nhật
+     */
+    OrderDetailResponse updateOwnOrderDeliveryInfo(Long customerId, Long orderId, UpdateOrderDeliveryInfoRequest request);
 }
 

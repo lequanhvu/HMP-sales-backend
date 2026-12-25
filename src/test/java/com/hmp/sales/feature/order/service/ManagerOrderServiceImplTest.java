@@ -4,11 +4,14 @@ import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.InvalidOrderStateException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
 import com.hmp.sales.common.response.PageResponse;
+import com.hmp.sales.feature.debt.entity.CustomerDebt;
+import com.hmp.sales.feature.debt.repository.CustomerDebtRepository;
 import com.hmp.sales.feature.notification.event.OrderStatusChangedEvent;
 import com.hmp.sales.feature.order.dto.CalculateOrderRequest;
 import com.hmp.sales.feature.order.dto.CancelOrderRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderFilterRequest;
 import com.hmp.sales.feature.order.dto.ManagerOrderSummaryResponse;
+import com.hmp.sales.feature.order.dto.ManagerUpdateOrderInfoRequest;
 import com.hmp.sales.feature.order.dto.OrderDetailResponse;
 import com.hmp.sales.feature.order.dto.OrderItemPriceRequest;
 import com.hmp.sales.feature.order.dto.UpdateOrderStatusRequest;
@@ -702,5 +705,60 @@ class ManagerOrderServiceImplTest {
         assertThatThrownBy(() -> managerOrderService.calculateOrderPrice(2L, 100L, request))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Tổng thanh toán không khớp");
+    }
+
+    @Test
+    @DisplayName("updateOrderInfo - Nhân viên đổi khách hàng và thông tin nhận hàng ở trạng thái PROCESSING, đồng bộ CustomerDebt")
+    void updateOrderInfo_whenProcessingAndCustomerChanged_updatesOrderAndSyncsDebt() {
+        CustomerDebtRepository mockDebtRepo = org.mockito.Mockito.mock(CustomerDebtRepository.class);
+        ManagerOrderServiceImpl serviceWithDebt = new ManagerOrderServiceImpl(
+                orderRepository, orderItemRepository, orderStatusHistoryRepository,
+                userRepository, productPriceRepository, eventPublisher, mockDebtRepo
+        );
+
+        order.setStatus(OrderStatus.PROCESSING);
+        order.setShippingAddress("Địa chỉ cũ");
+        order.setDeliveryLatitude(new BigDecimal("21.00000000"));
+        order.setDeliveryLongitude(new BigDecimal("105.00000000"));
+        order.setDeliveryDistanceKm(new BigDecimal("10.50"));
+
+        User newCustomer = User.builder().id(99L).fullName("Khách Hàng Mới").email("new@example.com").isDeleted(false).build();
+        CustomerDebt existingDebt = CustomerDebt.builder().id(50L).order(order).customer(customer).isDeleted(false).build();
+
+        when(orderRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(order));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(manager));
+        when(userRepository.findById(99L)).thenReturn(Optional.of(newCustomer));
+        when(mockDebtRepo.findByOrderIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(existingDebt));
+        when(orderRepository.save(any(Order.class))).thenAnswer(i -> i.getArgument(0));
+        when(orderItemRepository.findByOrderIdAndIsDeletedFalse(100L)).thenReturn(List.of());
+        when(orderStatusHistoryRepository.findByOrderIdOrderByCreatedAtAsc(100L)).thenReturn(List.of());
+
+        ManagerUpdateOrderInfoRequest request = new ManagerUpdateOrderInfoRequest(
+                99L, "Người Nhận Mới", "0912345678", "Địa chỉ mới 123"
+        );
+
+        OrderDetailResponse response = serviceWithDebt.updateOrderInfo(2L, 100L, request);
+
+        assertThat(response.customer().userId()).isEqualTo(99L);
+        assertThat(response.receiverName()).isEqualTo("Người Nhận Mới");
+        assertThat(response.receiverPhone()).isEqualTo("0912345678");
+        assertThat(response.shippingAddress()).isEqualTo("Địa chỉ mới 123");
+        assertThat(existingDebt.getCustomer().getId()).isEqualTo(99L);
+        verify(mockDebtRepo).save(existingDebt);
+    }
+
+    @Test
+    @DisplayName("updateOrderInfo - Từ chối chỉnh sửa khi đơn hàng đã COMPLETED hoặc CANCELLED")
+    void updateOrderInfo_whenCompleted_throwsInvalidOrderStateException() {
+        order.setStatus(OrderStatus.COMPLETED);
+        when(orderRepository.findByIdAndIsDeletedFalse(100L)).thenReturn(Optional.of(order));
+
+        ManagerUpdateOrderInfoRequest request = new ManagerUpdateOrderInfoRequest(
+                1L, "Người Nhận Mới", "0912345678", "Địa chỉ mới 123"
+        );
+
+        assertThatThrownBy(() -> managerOrderService.updateOrderInfo(2L, 100L, request))
+                .isInstanceOf(InvalidOrderStateException.class)
+                .hasMessageContaining("COMPLETED");
     }
 }
