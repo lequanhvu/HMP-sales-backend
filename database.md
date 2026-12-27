@@ -757,3 +757,14 @@ OTP should have a short TTL. Exact TTL is configed by Admin.
 - Index: `idx_product_stats_popularity (order_count DESC, last_ordered_at DESC)`.
 
 
+
+---
+
+## 31. Company Information Table (PostgreSQL, Flyway `V7`)
+
+### `company_info` (`CompanyInfo`)
+- `id` (`BIGINT`, PK, Identity)
+- `name` (`VARCHAR(150)`, NOT NULL, UNIQUE) — tên mục thông tin doanh nghiệp (`Số điện thoại`, `Địa chỉ`, `MST`, `Tên doanh nghiệp`, `Email`, `Số đăng kí doanh nghiệp`, `Ngày cấp đăng kí doanh nghiệp`, `Nơi cấp đăng kí doanh nghiệp`).
+- `description` (`VARCHAR(500)`, NULL) — mô tả ý nghĩa thông tin.
+- `update_date` (`TIMESTAMPTZ`, NOT NULL, DEFAULT NOW()) — thời điểm cập nhật gần nhất.
+- `value` (`VARCHAR(1000)`, NOT NULL) — giá trị hiển thị (với `Số điện thoại`, định dạng `sđt1 – sđt2`).

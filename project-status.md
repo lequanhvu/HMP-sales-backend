@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-25 | By: @antigravity | Session: #36
+> Last updated: 2026-12-27 | By: @antigravity | Session: #37
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,14 @@
 ---
 
 ## Completed
+- ✅ **Bảng Thông Tin Doanh Nghiệp Động (`feature/info`, Flyway `V7`) (Session #37 - Completed)**:
+  - **Cơ sở dữ liệu & Entity (`CompanyInfo`)**:
+    - Tạo migration [`V7__create_company_info_table.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V7__create_company_info_table.sql) tạo bảng `company_info` (`id`, `name`, `description`, `update_date`, `value`) và seed sẵn 8 mục thông tin doanh nghiệp (`Số điện thoại` định dạng `sđt1 – sđt2`, `Địa chỉ`, `MST`, `Tên doanh nghiệp`, `Email`, `Số đăng kí doanh nghiệp`, `Ngày cấp đăng kí doanh nghiệp`, `Nơi cấp đăng kí doanh nghiệp`).
+    - Tạo [`CompanyInfo`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/entity/CompanyInfo.java), [`CompanyInfoRepository`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/repository/CompanyInfoRepository.java), [`CompanyInfoResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/dto/CompanyInfoResponse.java), [`UpdateCompanyInfoRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/dto/UpdateCompanyInfoRequest.java), [`CompanyInfoService`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/service/CompanyInfoService.java) và [`CompanyInfoServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/service/impl/CompanyInfoServiceImpl.java) (tự động ghi `SystemAuditEvent` khi cập nhật).
+  - **API & Phân quyền**:
+    - Tạo [`PublicInfoController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/controller/PublicInfoController.java) (`GET /api/v1/info`, whitelist trong [`SecurityConfig`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/SecurityConfig.java)) và [`AdminInfoController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/controller/AdminInfoController.java) (`GET /api/v1/admin/info`, `PUT /api/v1/admin/info/{id}`).
+    - Khai báo quyền `COMPANY_INFO_VIEW`, `COMPANY_INFO_UPDATE` trong [`DataInitializer`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/config/DataInitializer.java), cập nhật [`database.md`](file:///d:/HMP/sales-backend/database.md) (Mục 31) và [`api-spec.md`](file:///d:/HMP/sales-backend/api-spec.md) (Mục 27).
+  - **Kiểm thử**: Bổ sung [`CompanyInfoServiceImplTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/info/service/CompanyInfoServiceImplTest.java) — **648/648 tests pass 100%**.
 - ✅ **Chỉnh Sửa Thông Tin Nhận Hàng & Khách Hàng Sau Khi Đặt Đơn Hàng Cho 3 Role (`feature/order`) (Session #36 - Completed)**:
   - **DTO & API Endpoints**:
     - Tạo [`UpdateOrderDeliveryInfoRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/dto/UpdateOrderDeliveryInfoRequest.java) và endpoint `PATCH /api/v1/orders/{orderId}/delivery-info` trong [`CustomerOrderController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/controller/CustomerOrderController.java).

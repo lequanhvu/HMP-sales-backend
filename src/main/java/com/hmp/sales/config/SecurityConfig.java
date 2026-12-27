@@ -66,7 +66,8 @@ public class SecurityConfig {
             "/api/v1/colors/**",
             "/api/v1/product-types/**",
             "/api/v1/search/**",
-            "/api/v1/delivery/**"
+            "/api/v1/delivery/**",
+            "/api/v1/info/**"
     };
 
     private final AppProperties appProperties;

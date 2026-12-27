@@ -299,6 +299,8 @@ public class DataInitializer implements ApplicationRunner {
             new Object[]{"SYSTEM_LOG_VIEW",           "SYSTEM",   "/api/v1/admin/system-logs/**",                 "GET",    "Xem nhật ký hệ thống"},
             new Object[]{"SYSTEM_SETTING_VIEW",       "SYSTEM",   "/api/v1/admin/settings",                       "GET",    "Xem danh sách cấu hình hệ thống"},
             new Object[]{"SYSTEM_SETTING_UPDATE",     "SYSTEM",   "/api/v1/admin/settings/{key}",                 "PUT",    "Cập nhật cấu hình hệ thống"},
+            new Object[]{"COMPANY_INFO_VIEW",         "SYSTEM",   "/api/v1/admin/info",                           "GET",    "Xem danh sách thông tin doanh nghiệp"},
+            new Object[]{"COMPANY_INFO_UPDATE",       "SYSTEM",   "/api/v1/admin/info/{id}",                      "PUT",    "Cập nhật thông tin doanh nghiệp"},
             // --- ROLE module ---
             new Object[]{"ROLE_VIEW_ALL",             "ROLE",     "/api/v1/admin/roles",                          "GET",    "Xem danh sách vai trò trong hệ thống"},
             new Object[]{"PERMISSION_VIEW_ALL",       "ROLE",     "/api/v1/admin/permissions",                    "GET",    "Xem danh mục toàn bộ quyền hạn trong hệ thống"},
@@ -396,6 +398,7 @@ public class DataInitializer implements ApplicationRunner {
             "NOTIFICATION_VIEW_OWN", "NOTIFICATION_MARK_READ", "NOTIFICATION_MARK_ALL_READ",
             "NOTIFICATION_PLATFORM_VIEW", "NOTIFICATION_PLATFORM_UPDATE",
             "SYSTEM_LOG_VIEW", "SYSTEM_SETTING_VIEW", "SYSTEM_SETTING_UPDATE",
+            "COMPANY_INFO_VIEW", "COMPANY_INFO_UPDATE",
             "ROLE_VIEW_ALL", "PERMISSION_VIEW_ALL", "ROLE_PERMISSION_VIEW", "ROLE_PERMISSION_UPDATE",
             "FILE_UPLOAD",
             "CART_VIEW", "CART_ADD", "CART_UPDATE", "CART_DELETE",

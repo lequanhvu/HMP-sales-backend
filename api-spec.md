@@ -5138,3 +5138,9 @@ Orders and order items are stored and processed directly in PostgreSQL without a
   ]
 }
 ```
+
+
+## 27. Company Information (Public & Admin)
+- `GET /api/v1/info` (Công khai, không yêu cầu token) — trả về danh sách 8 mục thông tin doanh nghiệp theo `id ASC` (`id`, `name`, `description`, `updateDate`, `value`) để hiển thị động tại Footer và trang Liên hệ.
+- `GET /api/v1/admin/info` (quyền `COMPANY_INFO_VIEW`) — danh sách thông tin doanh nghiệp cho Admin.
+- `PUT /api/v1/admin/info/{id}` (quyền `COMPANY_INFO_UPDATE`) — cập nhật `value` (bắt buộc) và `description` (tùy chọn), tự động cập nhật `updateDate` và ghi `SystemAuditEvent` (`COMPANY_INFO_UPDATED`).
