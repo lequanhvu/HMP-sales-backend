@@ -3,6 +3,8 @@ package com.hmp.sales.feature.file.service;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.config.AppProperties;
 import com.hmp.sales.feature.file.dto.FileUploadResponse;
+import com.hmp.sales.feature.file.dto.PresignedUploadItemRequest;
+import com.hmp.sales.feature.file.dto.PresignedUploadResponse;
 import com.hmp.sales.feature.file.service.impl.R2FileStorageServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +17,12 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+
+import java.net.URI;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +35,9 @@ class R2FileStorageServiceImplTest {
 
     @Mock
     private S3Client s3Client;
+
+    @Mock
+    private S3Presigner s3Presigner;
 
     private AppProperties.R2Properties enabledR2Props;
     private AppProperties.R2Properties disabledR2Props;
@@ -140,6 +151,63 @@ class R2FileStorageServiceImplTest {
         assertThat(response.originalName()).isEqualTo("ton-do.jpeg");
         assertThat(response.fileUrl()).startsWith("https://pub-test.r2.dev/general/");
         assertThat(response.fileUrl()).endsWith(".jpeg");
+    }
+
+    @Test
+    @DisplayName("Cấp Presigned PUT URL thành công cho danh sách ảnh")
+    void generatePresignedUploadUrls_success() throws Exception {
+        R2FileStorageServiceImpl service = new R2FileStorageServiceImpl(
+                s3Client, s3Presigner, createAppProperties(enabledR2Props));
+
+        PresignedPutObjectRequest mockPresigned = mock(PresignedPutObjectRequest.class);
+        when(mockPresigned.url()).thenReturn(URI.create("https://test-account-id.r2.cloudflarestorage.com/test-bucket/products/signed.webp?X-Amz-Signature=abc").toURL());
+        when(s3Presigner.presignPutObject(any(PutObjectPresignRequest.class))).thenReturn(mockPresigned);
+
+        List<PresignedUploadItemRequest> items = List.of(
+                new PresignedUploadItemRequest("ton-lanh.webp", "image/webp", 240_000L, "products")
+        );
+
+        List<PresignedUploadResponse> responses = service.generatePresignedUploadUrls(items);
+
+        assertThat(responses).hasSize(1);
+        PresignedUploadResponse res = responses.get(0);
+        assertThat(res.uploadUrl()).contains("X-Amz-Signature=abc");
+        assertThat(res.fileUrl()).startsWith("https://pub-test.r2.dev/products/");
+        assertThat(res.fileUrl()).endsWith(".webp");
+        assertThat(res.objectKey()).startsWith("products/");
+        assertThat(res.expiresInSeconds()).isEqualTo(300L);
+        assertThat(res.requiredHeaders()).containsEntry("Content-Type", "image/webp");
+        assertThat(res.requiredHeaders()).containsEntry("Cache-Control", "public, max-age=31536000, immutable");
+    }
+
+    @Test
+    @DisplayName("Cấp Presigned PUT URL ném lỗi khi thư mục không hợp lệ")
+    void generatePresignedUploadUrls_invalidFolder_throwsException() {
+        R2FileStorageServiceImpl service = new R2FileStorageServiceImpl(
+                s3Client, s3Presigner, createAppProperties(enabledR2Props));
+
+        List<PresignedUploadItemRequest> items = List.of(
+                new PresignedUploadItemRequest("test.png", "image/png", 1024L, "invalid-folder")
+        );
+
+        assertThatThrownBy(() -> service.generatePresignedUploadUrls(items))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Thư mục lưu trữ không hợp lệ");
+    }
+
+    @Test
+    @DisplayName("Cấp Presigned PUT URL ném lỗi khi R2 chưa bật")
+    void generatePresignedUploadUrls_r2Disabled_throwsException() {
+        R2FileStorageServiceImpl service = new R2FileStorageServiceImpl(
+                s3Client, s3Presigner, createAppProperties(disabledR2Props));
+
+        List<PresignedUploadItemRequest> items = List.of(
+                new PresignedUploadItemRequest("test.png", "image/png", 1024L, "products")
+        );
+
+        assertThatThrownBy(() -> service.generatePresignedUploadUrls(items))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("chưa được kích hoạt");
     }
 }
 

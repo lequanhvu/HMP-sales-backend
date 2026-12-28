@@ -3,12 +3,16 @@ package com.hmp.sales.feature.file.controller;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.response.ApiSuccessResponse;
 import com.hmp.sales.feature.file.dto.FileUploadResponse;
+import com.hmp.sales.feature.file.dto.PresignedUploadRequest;
+import com.hmp.sales.feature.file.dto.PresignedUploadResponse;
 import com.hmp.sales.feature.file.service.FileStorageService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -68,5 +72,18 @@ public class FileUploadController {
 
         FileUploadResponse response = fileStorageService.uploadImage(file, folder);
         return ResponseEntity.ok(ApiSuccessResponse.success("Tải tệp lên thành công.", response));
+    }
+
+    /**
+     * Cấp danh sách Presigned PUT URL để trình duyệt tải ảnh trực tiếp lên Cloudflare R2.
+     *
+     * @param request danh sách thông tin tệp ảnh (tên, MIME, kích thước, thư mục)
+     * @return danh sách URL ký sẵn kèm URL công khai và headers bắt buộc
+     */
+    @PostMapping(value = "/presigned-urls", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiSuccessResponse<List<PresignedUploadResponse>>> generatePresignedUploadUrls(
+            @Valid @RequestBody PresignedUploadRequest request) {
+        List<PresignedUploadResponse> responses = fileStorageService.generatePresignedUploadUrls(request.files());
+        return ResponseEntity.ok(ApiSuccessResponse.success("Cấp URL tải ảnh trực tiếp thành công.", responses));
     }
 }

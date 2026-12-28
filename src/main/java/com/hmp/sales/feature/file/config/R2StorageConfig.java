@@ -10,6 +10,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 import java.net.URI;
 
@@ -45,6 +46,33 @@ public class R2StorageConfig {
                 .build();
 
         return S3Client.builder()
+                .endpointOverride(URI.create("https://" + r2.accountId() + ".r2.cloudflarestorage.com"))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(r2.accessKey(), r2.secretKey())))
+                .region(Region.of("auto"))
+                .serviceConfiguration(s3Configuration)
+                .build();
+    }
+
+    /**
+     * Khởi tạo Bean S3Presigner để ký Presigned PUT URL cho trình duyệt tải ảnh trực tiếp lên Cloudflare R2.
+     *
+     * @param appProperties cấu hình ứng dụng chứa thông tin tài khoản và bucket R2
+     * @return đối tượng {@link S3Presigner} kết nối R2
+     */
+    @Bean
+    @ConditionalOnProperty(name = "app.storage.r2.enabled", havingValue = "true")
+    public S3Presigner r2S3Presigner(AppProperties appProperties) {
+        AppProperties.R2Properties r2 = appProperties.storage().r2();
+        log.info("[R2StorageConfig] Khởi tạo S3Presigner Cloudflare R2: bucket={}", r2.bucketName());
+
+        S3Configuration s3Configuration = S3Configuration.builder()
+                .pathStyleAccessEnabled(true)
+                .chunkedEncodingEnabled(false)
+                .checksumValidationEnabled(false)
+                .build();
+
+        return S3Presigner.builder()
                 .endpointOverride(URI.create("https://" + r2.accountId() + ".r2.cloudflarestorage.com"))
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(r2.accessKey(), r2.secretKey())))

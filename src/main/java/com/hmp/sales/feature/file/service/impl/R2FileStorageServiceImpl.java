@@ -3,6 +3,8 @@ package com.hmp.sales.feature.file.service.impl;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.config.AppProperties;
 import com.hmp.sales.feature.file.dto.FileUploadResponse;
+import com.hmp.sales.feature.file.dto.PresignedUploadItemRequest;
+import com.hmp.sales.feature.file.dto.PresignedUploadResponse;
 import com.hmp.sales.feature.file.service.FileStorageService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,8 +13,14 @@ import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -41,20 +49,55 @@ public class R2FileStorageServiceImpl implements FileStorageService {
             "image/gif"
     );
 
+    /**
+     * Danh sách thư mục được phép cấp Presigned URL.
+     */
+    private static final Set<String> ALLOWED_FOLDERS = Set.of(
+            "products",
+            "colors",
+            "debts",
+            "brands",
+            "general"
+    );
+
+    /**
+     * Thời hạn hiệu lực của Presigned PUT URL (5 phút = 300 giây).
+     */
+    private static final Duration PRESIGN_DURATION = Duration.ofMinutes(5);
+
+    /**
+     * Header Cache-Control tối ưu cho ảnh dùng tên UUID bất biến trên CDN.
+     */
+    private static final String CACHE_CONTROL_IMMUTABLE = "public, max-age=31536000, immutable";
+
     private final S3Client s3Client;
+    private final S3Presigner s3Presigner;
     private final AppProperties appProperties;
+
+    /**
+     * Khởi tạo dịch vụ R2FileStorageServiceImpl tương thích ngược cho unit tests.
+     *
+     * @param s3Client      client kết nối AWS S3 trỏ tới Cloudflare R2 (có thể null nếu chưa bật)
+     * @param appProperties cấu hình ứng dụng chứa các thuộc tính lưu trữ
+     */
+    public R2FileStorageServiceImpl(S3Client s3Client, AppProperties appProperties) {
+        this(s3Client, null, appProperties);
+    }
 
     /**
      * Khởi tạo dịch vụ R2FileStorageServiceImpl.
      *
      * @param s3Client      client kết nối AWS S3 trỏ tới Cloudflare R2 (có thể null nếu chưa bật)
+     * @param s3Presigner   client ký Presigned PUT URL cho Cloudflare R2 (có thể null nếu chưa bật)
      * @param appProperties cấu hình ứng dụng chứa các thuộc tính lưu trữ
      */
     @Autowired
     public R2FileStorageServiceImpl(
             @Autowired(required = false) S3Client s3Client,
+            @Autowired(required = false) S3Presigner s3Presigner,
             AppProperties appProperties) {
         this.s3Client = s3Client;
+        this.s3Presigner = s3Presigner;
         this.appProperties = appProperties;
     }
 
@@ -89,6 +132,7 @@ public class R2FileStorageServiceImpl implements FileStorageService {
                     .key(objectKey)
                     .contentType(file.getContentType())
                     .contentLength(file.getSize())
+                    .cacheControl(CACHE_CONTROL_IMMUTABLE)
                     .build();
 
             s3Client.putObject(putRequest, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
@@ -111,6 +155,122 @@ public class R2FileStorageServiceImpl implements FileStorageService {
             log.error("[R2FileStorage] Lỗi khi tải tệp lên Cloudflare R2: {}", e.getMessage(), e);
             throw new BusinessRuleException("Lỗi máy chủ khi tải tệp lên Cloudflare R2: " + e.getMessage());
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @param items danh sách thông tin tệp ảnh cần xin Presigned PUT URL
+     * @return danh sách {@link PresignedUploadResponse} chứa uploadUrl và fileUrl công khai
+     */
+    @Override
+    public List<PresignedUploadResponse> generatePresignedUploadUrls(List<PresignedUploadItemRequest> items) {
+        if (items == null || items.isEmpty()) {
+            throw new BusinessRuleException("Danh sách tệp cần cấp URL không được để trống.");
+        }
+
+        AppProperties.R2Properties r2 = appProperties.storage().r2();
+        if (!r2.enabled() || s3Presigner == null) {
+            log.warn("[R2FileStorage] Yêu cầu cấp Presigned URL thất bại do Cloudflare R2 chưa được kích hoạt.");
+            throw new BusinessRuleException("Dịch vụ lưu trữ đám mây Cloudflare R2 chưa được kích hoạt. Vui lòng kiểm tra cấu hình hệ thống.");
+        }
+
+        String publicDomain = r2.publicDomain() != null ? r2.publicDomain().replaceAll("/+$", "") : "";
+
+        return items.stream().map(item -> {
+            String normalizedContentType = validatePresignedItem(item);
+            String originalFilename = item.fileName() != null ? item.fileName().trim() : "file";
+            String extension = extractExtension(originalFilename);
+            if (extension.isEmpty()) {
+                extension = extensionFromContentType(normalizedContentType);
+            }
+
+            String uniqueFileName = UUID.randomUUID().toString() + extension;
+            String sanitizedFolder = sanitizeAllowedFolder(item.folder());
+            String objectKey = sanitizedFolder + "/" + uniqueFileName;
+
+            PutObjectRequest objectRequest = PutObjectRequest.builder()
+                    .bucket(r2.bucketName())
+                    .key(objectKey)
+                    .contentType(normalizedContentType)
+                    .cacheControl(CACHE_CONTROL_IMMUTABLE)
+                    .build();
+
+            PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
+                    .signatureDuration(PRESIGN_DURATION)
+                    .putObjectRequest(objectRequest)
+                    .build();
+
+            PresignedPutObjectRequest presigned = s3Presigner.presignPutObject(presignRequest);
+            String uploadUrl = presigned.url().toString();
+            String fileUrl = publicDomain + "/" + objectKey;
+
+            return new PresignedUploadResponse(
+                    uploadUrl,
+                    fileUrl,
+                    objectKey,
+                    originalFilename,
+                    normalizedContentType,
+                    PRESIGN_DURATION.toSeconds(),
+                    Map.of(
+                            "Content-Type", normalizedContentType,
+                            "Cache-Control", CACHE_CONTROL_IMMUTABLE
+                    )
+            );
+        }).toList();
+    }
+
+    /**
+     * Xác thực thông tin tệp xin cấp Presigned URL.
+     *
+     * @param item thông tin tệp cần kiểm tra
+     * @return contentType đã chuẩn hóa chữ thường
+     */
+    private String validatePresignedItem(PresignedUploadItemRequest item) {
+        if (item == null) {
+            throw new BusinessRuleException("Thông tin tệp tải lên không được để trống.");
+        }
+        if (item.fileSize() == null || item.fileSize() <= 0) {
+            throw new BusinessRuleException("Kích thước tệp tải lên phải lớn hơn 0.");
+        }
+        if (item.fileSize() > MAX_FILE_SIZE) {
+            throw new BusinessRuleException("Kích thước tệp vượt quá giới hạn tối đa cho phép (5MB).");
+        }
+        String contentType = item.contentType() != null ? item.contentType().trim().toLowerCase() : "";
+        if (!ALLOWED_CONTENT_TYPES.contains(contentType)) {
+            throw new BusinessRuleException("Định dạng tệp không được hỗ trợ. Chỉ chấp nhận các định dạng ảnh: JPEG, PNG, WEBP, GIF.");
+        }
+        return contentType;
+    }
+
+    /**
+     * Suy ra phần mở rộng từ loại MIME khi tên tệp không có đuôi.
+     *
+     * @param contentType loại MIME đã chuẩn hóa
+     * @return phần mở rộng bao gồm dấu chấm
+     */
+    private String extensionFromContentType(String contentType) {
+        return switch (contentType) {
+            case "image/jpeg" -> ".jpg";
+            case "image/png" -> ".png";
+            case "image/webp" -> ".webp";
+            case "image/gif" -> ".gif";
+            default -> "";
+        };
+    }
+
+    /**
+     * Chuẩn hóa và kiểm tra thư mục đích nằm trong danh sách cho phép.
+     *
+     * @param folder tên thư mục từ client
+     * @return tên thư mục hợp lệ
+     */
+    private String sanitizeAllowedFolder(String folder) {
+        String sanitized = sanitizeFolder(folder).toLowerCase();
+        if (!ALLOWED_FOLDERS.contains(sanitized)) {
+            throw new BusinessRuleException("Thư mục lưu trữ không hợp lệ: " + sanitized);
+        }
+        return sanitized;
     }
 
     /**

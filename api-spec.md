@@ -4494,6 +4494,59 @@ POST /api/v1/files/upload
 
 ---
 
+## 17.5.2 Cấp Presigned PUT URL tải ảnh trực tiếp lên Cloudflare R2
+
+```http
+POST /api/v1/files/presigned-urls
+```
+
+### Request Headers
+- `Content-Type`: `application/json`
+- `Authorization`: `Bearer <token>` (Yêu cầu quyền `FILE_UPLOAD` — ADMIN hoặc MANAGER)
+
+### Request Body
+```json
+{
+  "files": [
+    {
+      "fileName": "ton-song.webp",
+      "contentType": "image/webp",
+      "fileSize": 184320,
+      "folder": "products"
+    }
+  ]
+}
+```
+- `files`: Danh sách từ 1 đến 15 tệp ảnh.
+- `folder`: Chỉ chấp nhận `products`, `colors`, `debts`, `brands`, `general`.
+- `contentType`: `image/jpeg`, `image/png`, `image/webp`, `image/gif`.
+- `fileSize`: `1` đến `5242880` bytes (5MB).
+
+### Success response — 200
+```json
+{
+  "statusCode": 200,
+  "data": [
+    {
+      "uploadUrl": "https://<accountId>.r2.cloudflarestorage.com/<bucket>/products/<uuid>.webp?...",
+      "fileUrl": "https://pub-xxx.r2.dev/products/<uuid>.webp",
+      "objectKey": "products/<uuid>.webp",
+      "originalName": "ton-song.webp",
+      "contentType": "image/webp",
+      "expiresInSeconds": 300,
+      "requiredHeaders": {
+        "Content-Type": "image/webp",
+        "Cache-Control": "public, max-age=31536000, immutable"
+      }
+    }
+  ],
+  "message": "Cấp URL tải ảnh trực tiếp thành công.",
+  "timestamp": "2026-12-28T23:55:00"
+}
+```
+
+---
+
 # 17.6 Customer Cart APIs
 
 Tất cả các endpoint giỏ hàng yêu cầu xác thực (`ROLE_CUSTOMER`, `ROLE_MANAGER`, hoặc `ROLE_ADMIN`). Mỗi khách hàng có duy nhất 1 giỏ hàng gắn với `userId`. Danh sách sản phẩm trong giỏ luôn được sắp xếp theo `updated_at DESC`.

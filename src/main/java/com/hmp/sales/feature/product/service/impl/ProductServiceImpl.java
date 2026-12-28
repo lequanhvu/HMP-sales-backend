@@ -42,6 +42,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -49,10 +50,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 /**
  * Triển khai nghiệp vụ quản lý sản phẩm tôn sóng và biến thể sản phẩm.
@@ -72,6 +75,10 @@ public class ProductServiceImpl implements ProductService {
     private static final int DEFAULT_MAX_TOTAL_IMAGES = 11;
     private static final int DEFAULT_MAX_SECONDARY_IMAGES = 10;
     private static final int DEFAULT_MAX_PRIMARY_IMAGES = 1;
+    private static final ExecutorService R2_UPLOAD_EXECUTOR = Executors.newFixedThreadPool(4);
+
+    @Autowired(required = false)
+    private TransactionTemplate transactionTemplate;
     private static final String ALLOWED_SORT_FIELDS_WITHOUT_PRICE = "productName,createdAt";
 
     private final ProductRepository productRepository;
@@ -561,46 +568,54 @@ public class ProductServiceImpl implements ProductService {
 
     /** {@inheritDoc} */
     @Override
-    @Transactional
     public ProductDetailResponse createProduct(Long categoryId, ProductCreateRequest request,
                                                 MultipartFile primaryImage, List<MultipartFile> secondaryImages,
                                                 Long managerId) {
-        if (secondaryImages != null && !secondaryImages.isEmpty()) {
-            int maxSecondary = getMaxSecondaryImages();
-            List<MultipartFile> validSecondary = secondaryImages.stream()
-                    .filter(f -> f != null && !f.isEmpty())
-                    .toList();
-            if (validSecondary.size() > maxSecondary) {
-                throw new BusinessRuleException("Số lượng ảnh phụ tải lên một lần không được vượt quá " + maxSecondary + " ảnh.");
+        List<MultipartFile> validSecondary = secondaryImages == null ? List.of()
+                : secondaryImages.stream().filter(f -> f != null && !f.isEmpty()).toList();
+        int maxSecondary = getMaxSecondaryImages();
+        if (validSecondary.size() > maxSecondary) {
+            throw new BusinessRuleException("Số lượng ảnh phụ tải lên một lần không được vượt quá " + maxSecondary + " ảnh.");
+        }
+
+        boolean hasPrimary = primaryImage != null && !primaryImage.isEmpty();
+        List<MultipartFile> allToUpload = new ArrayList<>();
+        if (hasPrimary) {
+            allToUpload.add(primaryImage);
+        }
+        allToUpload.addAll(validSecondary);
+
+        // Tải ảnh lên R2 song song bên ngoài transaction DB để không giữ connection pool
+        List<FileUploadResponse> uploaded = allToUpload.isEmpty() ? List.of() : uploadFilesInParallel(allToUpload);
+
+        List<ProductImageUploadRequest> imageRequests = new ArrayList<>(uploaded.size());
+        int idx = 0;
+        if (hasPrimary && idx < uploaded.size()) {
+            imageRequests.add(new ProductImageUploadRequest(uploaded.get(idx++).fileUrl(), true, 0));
+        }
+        int order = 1;
+        while (idx < uploaded.size()) {
+            imageRequests.add(new ProductImageUploadRequest(uploaded.get(idx++).fileUrl(), false, order++));
+        }
+
+        return executeInTransaction(() -> {
+            Product created = createProductInternal(categoryId, request, managerId, false);
+            Long productId = created.getId();
+
+            if (!imageRequests.isEmpty()) {
+                uploadProductImagesInternal(productId, imageRequests, false);
             }
-        }
 
-        Product created = createProductInternal(categoryId, request, managerId, false);
-        Long productId = created.getId();
-
-        if (primaryImage != null && !primaryImage.isEmpty()) {
-            uploadProductImagesInternal(productId, List.of(primaryImage), true, 0, false);
-        }
-
-        if (secondaryImages != null && !secondaryImages.isEmpty()) {
-            List<MultipartFile> validSecondary = secondaryImages.stream()
-                    .filter(f -> f != null && !f.isEmpty())
-                    .toList();
-            if (!validSecondary.isEmpty()) {
-                uploadProductImagesInternal(productId, validSecondary, false, 1, false);
-            }
-        }
-
-        Product reloaded = findProductById(productId);
-        List<ProductVariant> variants = productVariantRepository.findByProductIdAndIsDeletedFalse(productId);
-        publishProductCreatedAudit(managerId, reloaded, variants);
-        boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
-        return ProductDetailResponse.fromEntity(reloaded, priceVisible);
+            Product reloaded = findProductById(productId);
+            List<ProductVariant> variants = productVariantRepository.findByProductIdAndIsDeletedFalse(productId);
+            publishProductCreatedAudit(managerId, reloaded, variants);
+            boolean priceVisible = permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW");
+            return ProductDetailResponse.fromEntity(reloaded, priceVisible);
+        });
     }
 
     /** {@inheritDoc} */
     @Override
-    @Transactional
     public ProductDetailResponse createProduct(Long categoryId, ProductCreateUploadRequest request, Long managerId) {
         if (request == null) {
             throw new BusinessRuleException("Dữ liệu tạo sản phẩm không được để trống.");
@@ -795,7 +810,6 @@ public class ProductServiceImpl implements ProductService {
 
     /** {@inheritDoc} */
     @Override
-    @Transactional
     public List<ProductImageResponse> uploadProductImages(Long productId, List<MultipartFile> imageFiles,
                                                            Boolean isPrimary, Integer startDisplayOrder) {
         return uploadProductImagesInternal(productId, imageFiles, isPrimary, startDisplayOrder, true);
@@ -851,19 +865,19 @@ public class ProductServiceImpl implements ProductService {
             }
         }
 
-        List<ProductImageUploadRequest> requests = new ArrayList<>();
+        // Upload song song lên R2 ngoài transaction DB
+        List<FileUploadResponse> uploads = uploadFilesInParallel(validFiles);
+        List<ProductImageUploadRequest> requests = new ArrayList<>(uploads.size());
         int currentOrder = startDisplayOrder != null ? startDisplayOrder : (int) existingTotal;
-        for (MultipartFile file : validFiles) {
-            FileUploadResponse upload = fileStorageService.uploadImage(file, "products");
+        for (FileUploadResponse upload : uploads) {
             requests.add(new ProductImageUploadRequest(upload.fileUrl(), primary, currentOrder++));
         }
 
-        return uploadProductImagesInternal(productId, requests, emitAudit);
+        return executeInTransaction(() -> uploadProductImagesInternal(productId, requests, emitAudit));
     }
 
     /** {@inheritDoc} */
     @Override
-    @Transactional
     public List<ProductImageResponse> uploadProductImages(Long productId, ProductImageBatchUploadRequest request) {
         if (request == null) {
             throw new BusinessRuleException("Dữ liệu danh sách ảnh sản phẩm không được để trống.");
@@ -888,7 +902,6 @@ public class ProductServiceImpl implements ProductService {
 
     /** {@inheritDoc} */
     @Override
-    @Transactional
     public ProductImageResponse uploadProductImage(Long productId, MultipartFile imageFile, String imageUrl,
                                                     Boolean isPrimary, Integer displayOrder) {
         String resolvedImageUrl = imageUrl;
@@ -928,7 +941,39 @@ public class ProductServiceImpl implements ProductService {
         }
 
         int order = displayOrder != null ? displayOrder : 0;
-        return uploadProductImage(productId, new ProductImageUploadRequest(resolvedImageUrl, Boolean.TRUE.equals(isPrimary), order));
+        ProductImageUploadRequest uploadReq = new ProductImageUploadRequest(resolvedImageUrl, Boolean.TRUE.equals(isPrimary), order);
+        return executeInTransaction(() -> uploadProductImagesInternal(productId, List.of(uploadReq), true).get(0));
+    }
+
+    private <T> T executeInTransaction(Supplier<T> action) {
+        if (transactionTemplate != null) {
+            return transactionTemplate.execute(status -> action.get());
+        }
+        return action.get();
+    }
+
+    private List<FileUploadResponse> uploadFilesInParallel(List<MultipartFile> files) {
+        if (fileStorageService == null) {
+            throw new BusinessRuleException("Dịch vụ lưu trữ tệp chưa sẵn sàng để xử lý ảnh tải lên.");
+        }
+        if (files.size() == 1) {
+            return List.of(fileStorageService.uploadImage(files.get(0), "products"));
+        }
+
+        List<CompletableFuture<FileUploadResponse>> futures = files.stream()
+                .map(file -> CompletableFuture.supplyAsync(
+                        () -> fileStorageService.uploadImage(file, "products"), R2_UPLOAD_EXECUTOR))
+                .toList();
+
+        try {
+            return futures.stream().map(CompletableFuture::join).toList();
+        } catch (CompletionException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof RuntimeException runtimeEx) {
+                throw runtimeEx;
+            }
+            throw new BusinessRuleException("Lỗi khi tải ảnh lên lưu trữ đám mây: " + ex.getMessage());
+        }
     }
 
     /** {@inheritDoc} */

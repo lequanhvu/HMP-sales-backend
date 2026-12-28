@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-27 | By: @antigravity | Session: #37
+> Last updated: 2026-12-28 | By: @antigravity | Session: #38
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,12 @@
 ---
 
 ## Completed
+- ✅ **API Cấp Presigned PUT URL Tải Ảnh Trực Tiếp Lên Cloudflare R2 (`feature/file`) (Session #38 - Completed)**:
+  - **Cấu hình `S3Presigner` ([`R2StorageConfig`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/file/config/R2StorageConfig.java))**: Khởi tạo bean `S3Presigner` trỏ tới Cloudflare R2 (`pathStyleAccessEnabled=true`, `checksumValidationEnabled=false`) khi `app.storage.r2.enabled=true`.
+  - **DTO & Service ([`R2FileStorageServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/file/service/impl/R2FileStorageServiceImpl.java))**:
+    - Tạo [`PresignedUploadItemRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/file/dto/PresignedUploadItemRequest.java), [`PresignedUploadRequest`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/file/dto/PresignedUploadRequest.java) và [`PresignedUploadResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/file/dto/PresignedUploadResponse.java).
+    - Triển khai `generatePresignedUploadUrls` (TTL 5 phút, tối đa 15 ảnh/lần, whitelist thư mục `products`/`colors`/`debts`/`brands`/`general`, kiểm tra MIME và dung lượng <= 5MB, gắn `Cache-Control: public, max-age=31536000, immutable` cho cả Presigned PUT và Multipart upload).
+  - **Controller & Tài liệu**: Bổ sung `POST /api/v1/files/presigned-urls` trong [`FileUploadController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/file/controller/FileUploadController.java), cập nhật [`api-spec.md`](file:///d:/HMP/sales-backend/api-spec.md) (Mục 17.5.2) và bổ sung unit tests trong [`R2FileStorageServiceImplTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/file/service/R2FileStorageServiceImplTest.java) và [`FileUploadControllerTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/file/controller/FileUploadControllerTest.java).
 - ✅ **Bảng Thông Tin Doanh Nghiệp Động (`feature/info`, Flyway `V7`) (Session #37 - Completed)**:
   - **Cơ sở dữ liệu & Entity (`CompanyInfo`)**:
     - Tạo migration [`V7__create_company_info_table.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V7__create_company_info_table.sql) tạo bảng `company_info` (`id`, `name`, `description`, `update_date`, `value`) và seed sẵn 8 mục thông tin doanh nghiệp (`Số điện thoại` định dạng `sđt1 – sđt2`, `Địa chỉ`, `MST`, `Tên doanh nghiệp`, `Email`, `Số đăng kí doanh nghiệp`, `Ngày cấp đăng kí doanh nghiệp`, `Nơi cấp đăng kí doanh nghiệp`).
