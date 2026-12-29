@@ -1,5 +1,6 @@
 package com.hmp.sales.feature.otp.controller;
 
+import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.common.response.ApiSuccessResponse;
 import com.hmp.sales.common.util.SecurityUtils;
 import com.hmp.sales.feature.notification.service.NotificationPlatformService;
@@ -8,6 +9,8 @@ import com.hmp.sales.feature.otp.dto.OtpRequest;
 import com.hmp.sales.feature.otp.dto.OtpVerifyRequest;
 import com.hmp.sales.feature.otp.dto.OtpVerifyResponse;
 import com.hmp.sales.feature.otp.service.PhoneOtpService;
+import com.hmp.sales.security.PermissionEvaluationService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -35,19 +38,24 @@ public class OtpController {
 
     private final PhoneOtpService phoneOtpService;
     private final NotificationPlatformService notificationPlatformService;
+    private final PermissionEvaluationService permissionEvaluationService;
 
     /**
-     * Khởi tạo controller với {@link PhoneOtpService} và {@link NotificationPlatformService}.
+     * Khởi tạo controller với {@link PhoneOtpService}, {@link NotificationPlatformService}
+     * và {@link PermissionEvaluationService}.
      *
      * @param phoneOtpService             dịch vụ OTP
      * @param notificationPlatformService dịch vụ kiểm tra trạng thái kênh SMS
+     * @param permissionEvaluationService dịch vụ kiểm tra quyền hạn động
      */
     @Autowired
     public OtpController(
             PhoneOtpService phoneOtpService,
-            @Autowired(required = false) NotificationPlatformService notificationPlatformService) {
+            @Autowired(required = false) NotificationPlatformService notificationPlatformService,
+            @Autowired(required = false) PermissionEvaluationService permissionEvaluationService) {
         this.phoneOtpService = phoneOtpService;
         this.notificationPlatformService = notificationPlatformService;
+        this.permissionEvaluationService = permissionEvaluationService;
     }
 
     /**
@@ -56,7 +64,7 @@ public class OtpController {
      * @param phoneOtpService dịch vụ OTP
      */
     public OtpController(PhoneOtpService phoneOtpService) {
-        this(phoneOtpService, null);
+        this(phoneOtpService, null, null);
     }
 
     /**
@@ -82,7 +90,9 @@ public class OtpController {
      */
     @PostMapping("/request")
     public ResponseEntity<ApiSuccessResponse<Void>> requestOtp(
-            @Valid @RequestBody OtpRequest request) {
+            @Valid @RequestBody OtpRequest request,
+            HttpServletRequest httpRequest) {
+        requireOnlineOrderingIfOrderOtp(httpRequest);
         phoneOtpService.sendOtp(request.phone());
         return ResponseEntity.ok(ApiSuccessResponse.success("Mã xác thực OTP đã được gửi thành công", null));
     }
@@ -96,15 +106,28 @@ public class OtpController {
      *
      * @param request        body chứa số điện thoại và mã OTP 6 chữ số
      * @param authentication đối tượng xác thực của người dùng hiện tại
+     * @param httpRequest    request HTTP hiện tại
      * @return {@link ApiSuccessResponse} chứa {@link OtpVerifyResponse} xác nhận thành công
      */
     @PostMapping("/verify")
     public ResponseEntity<ApiSuccessResponse<OtpVerifyResponse>> verifyOtp(
             @Valid @RequestBody OtpVerifyRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        requireOnlineOrderingIfOrderOtp(httpRequest);
         Long userId = SecurityUtils.extractUserId(authentication);
         phoneOtpService.verifyOtp(request.phone(), request.otp(), userId);
         OtpVerifyResponse response = new OtpVerifyResponse(true, request.phone());
         return ResponseEntity.ok(ApiSuccessResponse.success("Xác thực số điện thoại thành công", response));
+    }
+
+    private void requireOnlineOrderingIfOrderOtp(HttpServletRequest httpRequest) {
+        if (httpRequest != null
+                && httpRequest.getRequestURI() != null
+                && httpRequest.getRequestURI().startsWith("/api/v1/orders/otp")
+                && permissionEvaluationService != null
+                && !permissionEvaluationService.canPlaceOnlineOrder()) {
+            throw new UnauthorizedOperationException("Chức năng đặt hàng trực tuyến hiện đang tạm đóng.");
+        }
     }
 }

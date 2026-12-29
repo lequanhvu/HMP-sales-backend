@@ -1,6 +1,6 @@
 # Project Status
 
-> Last updated: 2026-12-28 | By: @antigravity | Session: #38
+> Last updated: 2026-12-30 | By: @antigravity | Session: #39
 >
 > AI: update this file at the end of every session when asked.
 > Follow this exact format. Preserve full milestone checklists and project specifications.
@@ -8,6 +8,16 @@
 ---
 
 ## Completed
+- ✅ **Ẩn Chức Năng Bán Hàng Theo Quyền Hạn `ONLINE_ORDERING` (`feature/order`, `feature/cart`, `feature/info`, Flyway `V9`) (Session #39 - Completed)**:
+  - **Cơ sở dữ liệu & Phân quyền (`V9`, `PermissionEvaluationService`)**:
+    - Tạo migration [`V9__add_online_ordering_permission.sql`](file:///d:/HMP/sales-backend/src/main/resources/db/migration/V9__add_online_ordering_permission.sql) thêm quyền `ONLINE_ORDERING` (module `ORDER`) và gán mặc định cho `ADMIN`, `MANAGER`, `CUSTOMER`.
+    - Bổ sung `canPlaceOnlineOrder()` vào [`PermissionEvaluationService`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/security/PermissionEvaluationService.java) và [`PermissionEvaluationServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/security/PermissionEvaluationServiceImpl.java).
+  - **Chặn API Đặt hàng, Giỏ hàng & OTP khi tắt quyền**:
+    - Cưỡng chế `canPlaceOnlineOrder()` (ném `UnauthorizedOperationException` / `403 Forbidden`) trong [`CartServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/cart/service/impl/CartServiceImpl.java), [`CustomerOrderServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/service/impl/CustomerOrderServiceImpl.java), [`ManagerOrderServiceImpl.createOrderForCustomer`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/order/service/impl/ManagerOrderServiceImpl.java) và [`OtpController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/otp/controller/OtpController.java) (riêng `/api/v1/orders/otp/**`).
+  - **Cung cấp trạng thái quyền cho Frontend**:
+    - Mở rộng [`UserProfileResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/dto/UserProfileResponse.java) & [`UserProfileServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/user/service/impl/UserProfileServiceImpl.java) trả thêm `permissions` từ cache RAM qua `GET /api/v1/me`.
+    - Bổ sung [`PublicFeaturesResponse`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/dto/PublicFeaturesResponse.java) và `GET /api/v1/info/features` trong [`PublicInfoController`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/info/controller/PublicInfoController.java) trả về `onlineOrderingEnabled` của vai trò `CUSTOMER` cho khách vãng lai.
+  - **Kiểm thử**: Bổ sung unit tests trong [`CartServiceImplTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/cart/service/CartServiceImplTest.java), [`CustomerOrderServiceImplTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/feature/order/service/CustomerOrderServiceImplTest.java) và [`PermissionEvaluationServiceTest`](file:///d:/HMP/sales-backend/src/test/java/com/hmp/sales/security/PermissionEvaluationServiceTest.java) — **656/656 tests pass 100%**.
 - ✅ **API Cấp Presigned PUT URL Tải Ảnh Trực Tiếp Lên Cloudflare R2 (`feature/file`) (Session #38 - Completed)**:
   - **Cấu hình `S3Presigner` ([`R2StorageConfig`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/file/config/R2StorageConfig.java))**: Khởi tạo bean `S3Presigner` trỏ tới Cloudflare R2 (`pathStyleAccessEnabled=true`, `checksumValidationEnabled=false`) khi `app.storage.r2.enabled=true`.
   - **DTO & Service ([`R2FileStorageServiceImpl`](file:///d:/HMP/sales-backend/src/main/java/com/hmp/sales/feature/file/service/impl/R2FileStorageServiceImpl.java))**:

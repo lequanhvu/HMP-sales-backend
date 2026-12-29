@@ -134,4 +134,32 @@ class PermissionEvaluationServiceTest {
         boolean result = permissionEvaluationService.canViewProductPrice(auth);
         assertThat(result).isFalse();
     }
+
+    @Test
+    @DisplayName("canPlaceOnlineOrder: trả về true khi caller có quyền ONLINE_ORDERING")
+    void canPlaceOnlineOrder_HasPermission_ReturnsTrue() {
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                "user-1", "token",
+                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
+        );
+
+        when(permissionAuthorizationManager.hasPermission(auth, "ONLINE_ORDERING")).thenReturn(true);
+
+        boolean result = permissionEvaluationService.canPlaceOnlineOrder(auth);
+        assertThat(result).isTrue();
+    }
+
+    @Test
+    @DisplayName("canPlaceOnlineOrder: trả về false khi caller không có quyền ONLINE_ORDERING")
+    void canPlaceOnlineOrder_NoPermission_ReturnsFalse() {
+        Authentication auth = new UsernamePasswordAuthenticationToken(
+                "user-1", "token",
+                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
+        );
+
+        when(permissionAuthorizationManager.hasPermission(auth, "ONLINE_ORDERING")).thenReturn(false);
+
+        boolean result = permissionEvaluationService.canPlaceOnlineOrder(auth);
+        assertThat(result).isFalse();
+    }
 }

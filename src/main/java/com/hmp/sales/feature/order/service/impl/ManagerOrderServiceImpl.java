@@ -3,6 +3,7 @@ package com.hmp.sales.feature.order.service.impl;
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.InvalidOrderStateException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.common.util.AuditValueUtils;
 import com.hmp.sales.common.util.DateUtils;
@@ -51,6 +52,7 @@ import com.hmp.sales.feature.product.repository.UnitRepository;
 import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
+import com.hmp.sales.security.PermissionEvaluationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -90,6 +92,9 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
     private final ColorRepository colorRepository;
     private final UnitRepository unitRepository;
     private final ProductColorRepository productColorRepository;
+
+    @Autowired(required = false)
+    private PermissionEvaluationService permissionEvaluationService;
 
     /**
      * Constructor tương thích 6 tham số (không kèm repository công nợ).
@@ -647,6 +652,9 @@ public class ManagerOrderServiceImpl implements ManagerOrderService {
     @Override
     @Transactional
     public OrderDetailResponse createOrderForCustomer(Long actorId, ManagerCreateOrderRequest request) {
+        if (permissionEvaluationService != null && !permissionEvaluationService.canPlaceOnlineOrder()) {
+            throw new UnauthorizedOperationException("Chức năng đặt hàng trực tuyến hiện đang tạm đóng.");
+        }
         User actor = userRepository.findById(actorId)
                 .filter(u -> !Boolean.TRUE.equals(u.getIsDeleted()))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người tạo đơn ID: " + actorId));

@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 public class PermissionEvaluationServiceImpl implements PermissionEvaluationService {
 
     private static final String PRODUCT_PRICE_VIEW = "PRODUCT_PRICE_VIEW";
+    private static final String ONLINE_ORDERING = "ONLINE_ORDERING";
 
     private final PermissionAuthorizationManager permissionAuthorizationManager;
 
@@ -86,5 +87,21 @@ public class PermissionEvaluationServiceImpl implements PermissionEvaluationServ
     @Override
     public boolean canViewProductPrice() {
         return hasPermission(PRODUCT_PRICE_VIEW);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean canPlaceOnlineOrder(Authentication authentication) {
+        return hasPermission(authentication, ONLINE_ORDERING);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean canPlaceOnlineOrder() {
+        return hasPermission(ONLINE_ORDERING);
     }
 }

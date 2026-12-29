@@ -11,9 +11,11 @@ import com.hmp.sales.feature.systemlog.event.SystemAuditEvent;
 import com.hmp.sales.feature.user.dto.UpdateProfileRequest;
 import com.hmp.sales.feature.user.dto.UserProfileAuditSnapshot;
 import com.hmp.sales.feature.user.dto.UserProfileResponse;
+import com.hmp.sales.feature.user.entity.Permission;
 import com.hmp.sales.feature.user.entity.User;
 import com.hmp.sales.feature.user.repository.UserRepository;
 import com.hmp.sales.feature.user.service.UserProfileService;
+import com.hmp.sales.security.PermissionAuthorizationManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -35,6 +38,9 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final PhoneOtpService phoneOtpService;
     private final ApplicationEventPublisher eventPublisher;
     private final NotificationPlatformService notificationPlatformService;
+
+    @Autowired(required = false)
+    private PermissionAuthorizationManager permissionAuthorizationManager;
 
     /**
      * Khởi tạo UserProfileServiceImpl với các phụ thuộc cần thiết.
@@ -73,7 +79,21 @@ public class UserProfileServiceImpl implements UserProfileService {
     @Transactional(readOnly = true)
     public UserProfileResponse getProfile(Long userId) {
         User user = findActiveUser(userId);
-        return UserProfileResponse.fromEntity(user);
+        return UserProfileResponse.fromEntity(user, resolveRolePermissions(user));
+    }
+
+    private List<String> resolveRolePermissions(User user) {
+        if (permissionAuthorizationManager == null || user.getRole() == null || user.getRole().getRoleCode() == null) {
+            return List.of();
+        }
+        List<Permission> perms = permissionAuthorizationManager.getRolePermissionsCache()
+                .get(user.getRole().getRoleCode().name());
+        if (perms == null || perms.isEmpty()) {
+            return List.of();
+        }
+        return perms.stream()
+                .map(Permission::getPermissionName)
+                .toList();
     }
 
     @Override

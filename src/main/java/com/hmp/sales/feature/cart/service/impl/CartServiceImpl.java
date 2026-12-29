@@ -2,6 +2,7 @@ package com.hmp.sales.feature.cart.service.impl;
 
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.feature.cart.dto.CartCountResponse;
 import com.hmp.sales.feature.cart.dto.CartItemAddRequest;
 import com.hmp.sales.feature.cart.dto.CartItemResponse;
@@ -54,6 +55,7 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional
     public CartResponse getCart(Long userId) {
+        requireOnlineOrderingPermission();
         Cart cart = getOrCreateCart(userId);
         List<CartItem> items = cartItemRepository.findByCartIdOrderByUpdatedAtDesc(cart.getId());
         boolean priceVisible = permissionEvaluationService.canViewProductPrice();
@@ -68,6 +70,7 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional(readOnly = true)
     public CartCountResponse getCartCount(Long userId) {
+        requireOnlineOrderingPermission();
         Cart cart = cartRepository.findByUserId(userId).orElse(null);
         if (cart == null) {
             return new CartCountResponse(0);
@@ -79,6 +82,7 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional
     public CartItemResponse addItem(Long userId, CartItemAddRequest request) {
+        requireOnlineOrderingPermission();
         Product product = productRepository.findByIdAndIsDeletedFalse(request.productId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + request.productId()));
 
@@ -166,6 +170,7 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional
     public CartItemResponse updateItem(Long userId, Long cartItemId, CartItemUpdateRequest request) {
+        requireOnlineOrderingPermission();
         Cart cart = getOrCreateCart(userId);
         CartItem item = cartItemRepository.findByIdAndCartId(cartItemId, cart.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm trong giỏ hàng với ID: " + cartItemId));
@@ -190,6 +195,7 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional
     public void removeItem(Long userId, Long cartItemId) {
+        requireOnlineOrderingPermission();
         Cart cart = getOrCreateCart(userId);
         CartItem item = cartItemRepository.findByIdAndCartId(cartItemId, cart.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm trong giỏ hàng với ID: " + cartItemId));
@@ -202,10 +208,17 @@ public class CartServiceImpl implements CartService {
     @Override
     @Transactional
     public void clearCart(Long userId) {
+        requireOnlineOrderingPermission();
         Cart cart = getOrCreateCart(userId);
         cartItemRepository.deleteAllByCartId(cart.getId());
         cart.setUpdatedAt(Instant.now());
         cartRepository.save(cart);
+    }
+
+    private void requireOnlineOrderingPermission() {
+        if (!permissionEvaluationService.canPlaceOnlineOrder()) {
+            throw new UnauthorizedOperationException("Chức năng đặt hàng trực tuyến hiện đang tạm đóng.");
+        }
     }
 
     private Cart getOrCreateCart(Long userId) {

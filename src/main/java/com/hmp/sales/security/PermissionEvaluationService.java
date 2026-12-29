@@ -50,4 +50,21 @@ public interface PermissionEvaluationService {
      * @return {@code true} nếu có quyền xem giá, {@code false} nếu không
      */
     boolean canViewProductPrice();
+
+    /**
+     * Kiểm tra xem người dùng hiện tại có quyền đặt hàng trực tuyến & sử dụng giỏ hàng hay không.
+     * <p>
+     * Kiểm tra quyền tổng {@code ONLINE_ORDERING} từ cache RAM.
+     *
+     * @param authentication đối tượng xác thực hiện tại
+     * @return {@code true} nếu được phép đặt hàng trực tuyến, {@code false} nếu đang bị tắt
+     */
+    boolean canPlaceOnlineOrder(Authentication authentication);
+
+    /**
+     * Kiểm tra xem người dùng trong SecurityContext hiện tại có quyền đặt hàng trực tuyến hay không.
+     *
+     * @return {@code true} nếu được phép đặt hàng trực tuyến, {@code false} nếu đang bị tắt
+     */
+    boolean canPlaceOnlineOrder();
 }

@@ -2,6 +2,7 @@ package com.hmp.sales.feature.cart.service;
 
 import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.feature.cart.dto.CartCountResponse;
 import com.hmp.sales.feature.cart.dto.CartItemAddRequest;
 import com.hmp.sales.feature.cart.dto.CartItemResponse;
@@ -41,6 +42,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -90,6 +92,7 @@ class CartServiceImplTest {
         variant = ProductVariant.builder().id(1001L).variantName("0.40mm").product(product).isDeleted(false).build();
         color = Color.builder().id(1L).colorName("Xanh ngọc").isDeleted(false).build();
         unit = Unit.builder().id(2L).unitName("m").isDeleted(false).build();
+        lenient().when(permissionEvaluationService.canPlaceOnlineOrder()).thenReturn(true);
     }
 
     @Test
@@ -253,5 +256,16 @@ class CartServiceImplTest {
         cartService.clearCart(10L);
 
         verify(cartItemRepository).deleteAllByCartId(1L);
+    }
+
+    @Test
+    @DisplayName("addItem - Chặn khi thiếu quyền ONLINE_ORDERING")
+    void addItem_whenOnlineOrderingDisabled_throwsUnauthorized() {
+        when(permissionEvaluationService.canPlaceOnlineOrder()).thenReturn(false);
+        CartItemAddRequest request = new CartItemAddRequest(100L, 1001L, 1L, 2L, new BigDecimal("5.5"), null, BigDecimal.ONE);
+
+        assertThatThrownBy(() -> cartService.addItem(10L, request))
+                .isInstanceOf(UnauthorizedOperationException.class)
+                .hasMessageContaining("tạm đóng");
     }
 }

@@ -4,6 +4,7 @@ import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.InvalidOrderStateException;
 import com.hmp.sales.common.exception.OtpVerificationException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.common.util.AuditValueUtils;
 import com.hmp.sales.common.util.DateUtils;
@@ -196,6 +197,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     @Override
     @Transactional
     public OrderDetailResponse createOrder(Long customerId, CreateOrderRequest request) {
+        requireOnlineOrderingPermission();
         User customer = userRepository.findById(customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin khách hàng ID: " + customerId));
 
@@ -323,6 +325,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     @Override
     @Transactional
     public OrderDetailResponse cancelOwnOrder(Long customerId, Long orderId, CancelOrderRequest request) {
+        requireOnlineOrderingPermission();
         Order order = orderRepository.findByIdAndCustomerIdAndIsDeletedFalse(orderId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng ID: " + orderId));
 
@@ -387,6 +390,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     @Override
     @Transactional
     public OrderDetailResponse undoCancelOrder(Long customerId, Long orderId) {
+        requireOnlineOrderingPermission();
         Order order = orderRepository.findByIdAndCustomerIdAndIsDeletedFalse(orderId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng ID: " + orderId));
 
@@ -658,6 +662,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             Long customerId,
             Long orderId,
             UpdateOrderDeliveryInfoRequest request) {
+        requireOnlineOrderingPermission();
         Order order = orderRepository.findByIdAndCustomerIdAndIsDeletedFalse(orderId, customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng ID: " + orderId));
 
@@ -739,6 +744,12 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
                 .toList();
 
         return OrderDetailResponse.fromEntity(updatedOrder, itemResponses, historyResponses, hidePrice);
+    }
+
+    private void requireOnlineOrderingPermission() {
+        if (permissionEvaluationService != null && !permissionEvaluationService.canPlaceOnlineOrder()) {
+            throw new UnauthorizedOperationException("Chức năng đặt hàng trực tuyến hiện đang tạm đóng.");
+        }
     }
 }
 

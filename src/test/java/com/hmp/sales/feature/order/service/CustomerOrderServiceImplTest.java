@@ -4,6 +4,7 @@ import com.hmp.sales.common.exception.BusinessRuleException;
 import com.hmp.sales.common.exception.InvalidOrderStateException;
 import com.hmp.sales.common.exception.OtpVerificationException;
 import com.hmp.sales.common.exception.ResourceNotFoundException;
+import com.hmp.sales.common.exception.UnauthorizedOperationException;
 import com.hmp.sales.common.response.PageResponse;
 import com.hmp.sales.feature.delivery.service.DeliveryService;
 import com.hmp.sales.feature.notification.event.OrderStatusChangedEvent;
@@ -73,6 +74,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -140,6 +142,7 @@ class CustomerOrderServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(permissionEvaluationService.canPlaceOnlineOrder()).thenReturn(true);
         sampleCustomer = User.builder()
                 .id(1L)
                 .fullName("Nguyễn Văn A")
@@ -1191,6 +1194,20 @@ class CustomerOrderServiceImplTest {
         assertThatThrownBy(() -> customerOrderService.updateOwnOrderDeliveryInfo(1L, 106L, request))
                 .isInstanceOf(InvalidOrderStateException.class)
                 .hasMessageContaining("PENDING");
+    }
+
+    @Test
+    @DisplayName("createOrder - Chặn khi thiếu quyền ONLINE_ORDERING")
+    void createOrder_whenOnlineOrderingDisabled_throwsUnauthorized() {
+        when(permissionEvaluationService.canPlaceOnlineOrder()).thenReturn(false);
+        CreateOrderRequest request = new CreateOrderRequest(
+                "Nguyễn Văn A", "0987654321", 1L, null,
+                List.of(new OrderItemRequest(100L, 1001L, 1L, 2L, BigDecimal.ONE, new BigDecimal("5.5"), null))
+        );
+
+        assertThatThrownBy(() -> customerOrderService.createOrder(1L, request))
+                .isInstanceOf(UnauthorizedOperationException.class)
+                .hasMessageContaining("tạm đóng");
     }
 }
 
