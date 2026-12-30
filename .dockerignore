@@ -1,0 +1,8 @@
+target/
+.git/
+.idea/
+.mvn/wrapper/maven-wrapper.jar
+postman/
+.postman/
+*.md
+src/main/resources/application-local.yaml

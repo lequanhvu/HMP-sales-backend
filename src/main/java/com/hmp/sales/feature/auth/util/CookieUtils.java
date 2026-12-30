@@ -3,6 +3,8 @@ package com.hmp.sales.feature.auth.util;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 
 import java.util.Arrays;
 import java.util.Optional;
@@ -41,20 +43,27 @@ public final class CookieUtils {
      * @param maxAgeSeconds thời hạn sống của cookie (giây); thường bằng thời hạn Access Token (ví dụ: 15 phút)
      */
     public static void setAccessTokenCookie(HttpServletResponse response, String rawToken, int maxAgeSeconds) {
-        Cookie cookie = new Cookie(ACCESS_TOKEN_COOKIE, rawToken);
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false); // Đặt true khi triển khai HTTPS trong production
-        cookie.setPath(ROOT_COOKIE_PATH);
-        cookie.setMaxAge(maxAgeSeconds);
-        response.addCookie(cookie);
+        setAccessTokenCookie(response, rawToken, maxAgeSeconds, false);
+    }
 
-        // Thêm SameSite=Lax thủ công vào Set-Cookie header
-        String cookieHeader = ACCESS_TOKEN_COOKIE + "=" + rawToken
-                + "; Path=" + ROOT_COOKIE_PATH
-                + "; Max-Age=" + maxAgeSeconds
-                + "; HttpOnly"
-                + "; SameSite=Lax";
-        response.addHeader("Set-Cookie", cookieHeader);
+    /**
+     * Tạo và gắn cookie {@code access_token} HttpOnly vào response với tùy chọn {@code Secure}.
+     * Cookie áp dụng cho path {@code /} để gửi kèm trong mọi request gọi API.
+     *
+     * @param response      HttpServletResponse cần gắn cookie vào
+     * @param rawToken      giá trị JWT của access token
+     * @param maxAgeSeconds thời hạn sống của cookie (giây)
+     * @param secure        {@code true} khi chạy qua HTTPS trên production
+     */
+    public static void setAccessTokenCookie(HttpServletResponse response, String rawToken, int maxAgeSeconds, boolean secure) {
+        ResponseCookie cookie = ResponseCookie.from(ACCESS_TOKEN_COOKIE, rawToken)
+                .httpOnly(true)
+                .secure(secure)
+                .path(ROOT_COOKIE_PATH)
+                .maxAge(maxAgeSeconds)
+                .sameSite("Lax")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     /**
@@ -63,19 +72,24 @@ public final class CookieUtils {
      * @param response HttpServletResponse cần xóa cookie
      */
     public static void clearAccessTokenCookie(HttpServletResponse response) {
-        Cookie cookie = new Cookie(ACCESS_TOKEN_COOKIE, "");
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false);
-        cookie.setPath(ROOT_COOKIE_PATH);
-        cookie.setMaxAge(0);
-        response.addCookie(cookie);
+        clearAccessTokenCookie(response, false);
+    }
 
-        String clearHeader = ACCESS_TOKEN_COOKIE + "="
-                + "; Path=" + ROOT_COOKIE_PATH
-                + "; Max-Age=0"
-                + "; HttpOnly"
-                + "; SameSite=Lax";
-        response.addHeader("Set-Cookie", clearHeader);
+    /**
+     * Xóa cookie {@code access_token} bằng cách set Max-Age=0 với tùy chọn {@code Secure}.
+     *
+     * @param response HttpServletResponse cần xóa cookie
+     * @param secure   {@code true} khi chạy qua HTTPS trên production
+     */
+    public static void clearAccessTokenCookie(HttpServletResponse response, boolean secure) {
+        ResponseCookie cookie = ResponseCookie.from(ACCESS_TOKEN_COOKIE, "")
+                .httpOnly(true)
+                .secure(secure)
+                .path(ROOT_COOKIE_PATH)
+                .maxAge(0)
+                .sameSite("Lax")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     /**
@@ -102,21 +116,27 @@ public final class CookieUtils {
      * @param maxAgeSeconds thời hạn sống của cookie (giây); thường bằng thời hạn của refresh token
      */
     public static void setRefreshTokenCookie(HttpServletResponse response, String rawToken, int maxAgeSeconds) {
-        Cookie cookie = new Cookie(REFRESH_TOKEN_COOKIE, rawToken);
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false); // Đặt true khi triển khai HTTPS trong production
-        cookie.setPath(AUTH_COOKIE_PATH);
-        cookie.setMaxAge(maxAgeSeconds);
-        // SameSite=Lax: gửi cookie khi điều hướng cross-site an toàn (GET top-level), không gửi khi POST cross-site
-        // Servlet API chưa hỗ trợ trực tiếp, cần thêm qua header
-        response.addCookie(cookie);
-        // Thêm SameSite=Lax thủ công vào Set-Cookie header
-        String cookieHeader = REFRESH_TOKEN_COOKIE + "=" + rawToken
-                + "; Path=" + AUTH_COOKIE_PATH
-                + "; Max-Age=" + maxAgeSeconds
-                + "; HttpOnly"
-                + "; SameSite=Lax";
-        response.addHeader("Set-Cookie", cookieHeader);
+        setRefreshTokenCookie(response, rawToken, maxAgeSeconds, false);
+    }
+
+    /**
+     * Tạo và gắn cookie {@code refresh_token} HttpOnly vào response với tùy chọn {@code Secure}.
+     * Cookie chỉ áp dụng cho path {@code /api/v1/auth} để giới hạn phạm vi gửi.
+     *
+     * @param response      HttpServletResponse cần gắn cookie vào
+     * @param rawToken      giá trị plain text của refresh token
+     * @param maxAgeSeconds thời hạn sống của cookie (giây)
+     * @param secure        {@code true} khi chạy qua HTTPS trên production
+     */
+    public static void setRefreshTokenCookie(HttpServletResponse response, String rawToken, int maxAgeSeconds, boolean secure) {
+        ResponseCookie cookie = ResponseCookie.from(REFRESH_TOKEN_COOKIE, rawToken)
+                .httpOnly(true)
+                .secure(secure)
+                .path(AUTH_COOKIE_PATH)
+                .maxAge(maxAgeSeconds)
+                .sameSite("Lax")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     /**
@@ -126,18 +146,24 @@ public final class CookieUtils {
      * @param response HttpServletResponse cần xóa cookie
      */
     public static void clearRefreshTokenCookie(HttpServletResponse response) {
-        Cookie cookie = new Cookie(REFRESH_TOKEN_COOKIE, "");
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false);
-        cookie.setPath(AUTH_COOKIE_PATH);
-        cookie.setMaxAge(0);
-        response.addCookie(cookie);
-        String clearHeader = REFRESH_TOKEN_COOKIE + "="
-                + "; Path=" + AUTH_COOKIE_PATH
-                + "; Max-Age=0"
-                + "; HttpOnly"
-                + "; SameSite=Lax";
-        response.addHeader("Set-Cookie", clearHeader);
+        clearRefreshTokenCookie(response, false);
+    }
+
+    /**
+     * Xóa cookie {@code refresh_token} bằng cách set Max-Age=0 với tùy chọn {@code Secure}.
+     *
+     * @param response HttpServletResponse cần xóa cookie
+     * @param secure   {@code true} khi chạy qua HTTPS trên production
+     */
+    public static void clearRefreshTokenCookie(HttpServletResponse response, boolean secure) {
+        ResponseCookie cookie = ResponseCookie.from(REFRESH_TOKEN_COOKIE, "")
+                .httpOnly(true)
+                .secure(secure)
+                .path(AUTH_COOKIE_PATH)
+                .maxAge(0)
+                .sameSite("Lax")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     /**

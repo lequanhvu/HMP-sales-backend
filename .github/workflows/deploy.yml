@@ -1,0 +1,29 @@
+name: Deploy Backend to Production VPS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Pull & Rebuild Backend on VPS
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            cd /opt/hmp-sales/sales-backend
+            git fetch origin main
+            git reset --hard origin/main
+            cd /opt/hmp-sales
+            docker compose -f docker-compose.prod.yml --env-file .env up -d --build backend
+            docker image prune -f
+            docker builder prune -f --filter "until=24h"

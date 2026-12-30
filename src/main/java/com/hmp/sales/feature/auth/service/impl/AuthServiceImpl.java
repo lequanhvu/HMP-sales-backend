@@ -165,11 +165,12 @@ public class AuthServiceImpl implements AuthService {
         // Cấp Access Token mới với đúng newAccessJti đã lưu trong PostgreSQL và đăng ký Redis
         String accessToken = jwtTokenService.generateAccessToken(user, newAccessJti);
 
+        boolean secureCookie = appProperties.cookie().secure();
         int accessMaxAge = (int) (appProperties.jwt().expirationMinutes() * 60L);
-        CookieUtils.setAccessTokenCookie(httpResponse, accessToken, accessMaxAge);
+        CookieUtils.setAccessTokenCookie(httpResponse, accessToken, accessMaxAge, secureCookie);
 
         int maxAge = (int) (appProperties.jwt().refreshExpirationDays() * 86400L);
-        CookieUtils.setRefreshTokenCookie(httpResponse, pair.rawToken(), maxAge);
+        CookieUtils.setRefreshTokenCookie(httpResponse, pair.rawToken(), maxAge, secureCookie);
 
         return AuthResponse.bearer(accessToken);
     }
@@ -207,8 +208,9 @@ public class AuthServiceImpl implements AuthService {
         });
 
         // Xóa cả 2 cookie Access Token và Refresh Token
-        CookieUtils.clearAccessTokenCookie(httpResponse);
-        CookieUtils.clearRefreshTokenCookie(httpResponse);
+        boolean secureCookie = appProperties.cookie().secure();
+        CookieUtils.clearAccessTokenCookie(httpResponse, secureCookie);
+        CookieUtils.clearRefreshTokenCookie(httpResponse, secureCookie);
     }
 
     /**
@@ -260,11 +262,12 @@ public class AuthServiceImpl implements AuthService {
 
         RefreshTokenPair pair = refreshTokenService.createRefreshToken(user, accessJti);
 
+        boolean secureCookie = appProperties.cookie().secure();
         int accessMaxAge = (int) (appProperties.jwt().expirationMinutes() * 60L);
-        CookieUtils.setAccessTokenCookie(httpResponse, accessToken, accessMaxAge);
+        CookieUtils.setAccessTokenCookie(httpResponse, accessToken, accessMaxAge, secureCookie);
 
         int maxAge = (int) (appProperties.jwt().refreshExpirationDays() * 86400L);
-        CookieUtils.setRefreshTokenCookie(httpResponse, pair.rawToken(), maxAge);
+        CookieUtils.setRefreshTokenCookie(httpResponse, pair.rawToken(), maxAge, secureCookie);
 
         return AuthResponse.bearer(accessToken);
     }

@@ -47,6 +47,10 @@ app:
     # Thời hạn hiệu lực của Refresh Token tính theo ngày (lưu dưới dạng hash trong PostgreSQL).
     refresh-expiration-days: 30
 
+  # Cấu hình bảo mật Cookie (bật true khi triển khai HTTPS trên production)
+  cookie:
+    secure: ${COOKIE_SECURE:false}
+
   # Cấu hình mã xác thực số điện thoại OTP (lưu trữ tạm thời trên Redis)
   otp:
     # Thời gian sống (TTL) của mã OTP kể từ lúc gửi (300 giây = 5 phút)

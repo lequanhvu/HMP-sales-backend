@@ -17,7 +17,8 @@ public record AppProperties(
     NotificationProperties notification,
     StorageProperties storage,
     SmsProperties sms,
-    GoongProperties goong
+    GoongProperties goong,
+    CookieProperties cookie
 ) {
     @ConstructorBinding
     public AppProperties {
@@ -42,6 +43,9 @@ public record AppProperties(
         if (goong == null) {
             goong = new GoongProperties(true, "", "", "https://rsapi.goong.io", 24, 30);
         }
+        if (cookie == null) {
+            cookie = new CookieProperties(false);
+        }
     }
 
     public AppProperties(
@@ -52,7 +56,7 @@ public record AppProperties(
         PaginationProperties pagination,
         ProductProperties product
     ) {
-        this(jwt, otp, order, cors, pagination, product, null, null, null, null);
+        this(jwt, otp, order, cors, pagination, product, null, null, null, null, null);
     }
 
     public AppProperties(
@@ -64,7 +68,7 @@ public record AppProperties(
         ProductProperties product,
         NotificationProperties notification
     ) {
-        this(jwt, otp, order, cors, pagination, product, notification, null, null, null);
+        this(jwt, otp, order, cors, pagination, product, notification, null, null, null, null);
     }
 
     public AppProperties(
@@ -77,7 +81,7 @@ public record AppProperties(
         NotificationProperties notification,
         StorageProperties storage
     ) {
-        this(jwt, otp, order, cors, pagination, product, notification, storage, null, null);
+        this(jwt, otp, order, cors, pagination, product, notification, storage, null, null, null);
     }
 
     public AppProperties(
@@ -91,7 +95,22 @@ public record AppProperties(
         StorageProperties storage,
         SmsProperties sms
     ) {
-        this(jwt, otp, order, cors, pagination, product, notification, storage, sms, null);
+        this(jwt, otp, order, cors, pagination, product, notification, storage, sms, null, null);
+    }
+
+    public AppProperties(
+        JwtProperties jwt,
+        OtpProperties otp,
+        OrderProperties order,
+        CorsProperties cors,
+        PaginationProperties pagination,
+        ProductProperties product,
+        NotificationProperties notification,
+        StorageProperties storage,
+        SmsProperties sms,
+        GoongProperties goong
+    ) {
+        this(jwt, otp, order, cors, pagination, product, notification, storage, sms, goong, null);
     }
 
     public record JwtProperties(
@@ -242,4 +261,11 @@ public record AppProperties(
             if (rateLimitPerMinute <= 0) rateLimitPerMinute = 30;
         }
     }
+
+    /**
+     * Cấu hình cờ bảo mật Cookie ({@code Secure} flag cho HTTPS production).
+     */
+    public record CookieProperties(
+        boolean secure
+    ) {}
 }
