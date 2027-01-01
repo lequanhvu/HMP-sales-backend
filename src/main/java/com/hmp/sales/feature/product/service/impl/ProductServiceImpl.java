@@ -45,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -80,6 +81,8 @@ public class ProductServiceImpl implements ProductService {
     @Autowired(required = false)
     private TransactionTemplate transactionTemplate;
     private static final String ALLOWED_SORT_FIELDS_WITHOUT_PRICE = "productName,createdAt";
+    private static final int MAX_KEYWORD_TOKENS = 8;
+    private static final int MIN_KEYWORD_TOKEN_LENGTH = 2;
 
     private final ProductRepository productRepository;
     private final ProductImageRepository productImageRepository;
@@ -290,8 +293,12 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /**
-     * Tìm kiếm theo từ khóa: ưu tiên 1 là sản phẩm khớp từ khóa,
-     * ưu tiên 2 là sản phẩm cùng danh mục với các sản phẩm ở ưu tiên 1 (khử trùng lặp).
+     * Tìm kiếm theo từ khóa:
+     * <ul>
+     *   <li>Ưu tiên 1: sản phẩm khớp nguyên cụm từ khóa.</li>
+     *   <li>Ưu tiên 2: sản phẩm cùng danh mục với các sản phẩm ở ưu tiên 1.</li>
+     *   <li>Ưu tiên 3: sản phẩm chứa các từ đơn lẻ tách từ chuỗi từ khóa (xếp theo số từ khớp giảm dần).</li>
+     * </ul>
      */
     private Page<ProductSummaryResponse> searchProductsWithCategoryExpansion(
             ProductFilterParams params, boolean priceVisible) {
@@ -299,18 +306,134 @@ public class ProductServiceImpl implements ProductService {
         String pattern = "%" + normalized + "%";
 
         List<Long> tier1Ids = safeList(productRepository.findActiveIdsByKeywordUnaccent(pattern));
-        if (tier1Ids.isEmpty()) {
+        LinkedHashSet<Long> orderedIds = new LinkedHashSet<>(tier1Ids);
+
+        if (!tier1Ids.isEmpty()) {
+            List<Long> categoryIds = safeList(productRepository.findCategoryIdsByProductIds(tier1Ids));
+            if (!categoryIds.isEmpty()) {
+                List<Long> tier2Ids = safeList(productRepository.findActiveIdsByCategoryIdInExcludingIds(categoryIds, tier1Ids));
+                orderedIds.addAll(tier2Ids);
+            }
+        }
+
+        List<String> tokens = extractSearchTokens(normalized);
+        if (!tokens.isEmpty()) {
+            orderedIds.addAll(findTier3SingleWordProductIds(tokens, orderedIds));
+        }
+
+        if (orderedIds.isEmpty()) {
             return Page.empty(PageRequest.of(params.page(), params.size()));
         }
 
-        LinkedHashSet<Long> orderedIds = new LinkedHashSet<>(tier1Ids);
-        List<Long> categoryIds = safeList(productRepository.findCategoryIdsByProductIds(tier1Ids));
-        if (!categoryIds.isEmpty()) {
-            List<Long> tier2Ids = safeList(productRepository.findActiveIdsByCategoryIdInExcludingIds(categoryIds, tier1Ids));
-            orderedIds.addAll(tier2Ids);
+        return paginateRankedIds(new ArrayList<>(orderedIds), params.page(), params.size(), priceVisible);
+    }
+
+    /**
+     * Tách chuỗi từ khóa đã chuẩn hóa thành các từ đơn lẻ hợp lệ (tối thiểu 2 ký tự, tối đa 8 từ).
+     * Trả về danh sách rỗng nếu chỉ có 0-1 từ vì Ưu tiên 1 đã phủ trường hợp đó.
+     */
+    private List<String> extractSearchTokens(String normalizedKeyword) {
+        if (normalizedKeyword == null || normalizedKeyword.isBlank()) {
+            return List.of();
+        }
+        LinkedHashSet<String> tokens = new LinkedHashSet<>();
+        for (String raw : normalizedKeyword.trim().split("\\s+")) {
+            if (raw.length() >= MIN_KEYWORD_TOKEN_LENGTH) {
+                tokens.add(raw);
+                if (tokens.size() >= MAX_KEYWORD_TOKENS) {
+                    break;
+                }
+            }
+        }
+        return tokens.size() <= 1 ? List.of() : new ArrayList<>(tokens);
+    }
+
+    /**
+     * Tìm các sản phẩm ACTIVE chứa ít nhất một từ đơn lẻ trong {@code tokens} (loại trừ {@code excludedIds})
+     * và sắp xếp theo số từ khớp giảm dần, sau đó mới nhất trước.
+     */
+    private List<Long> findTier3SingleWordProductIds(List<String> tokens, Set<Long> excludedIds) {
+        Specification<Product> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("isDeleted"), false));
+            predicates.add(cb.equal(root.get("status"), ProductStatus.ACTIVE));
+
+            if (excludedIds != null && !excludedIds.isEmpty()) {
+                predicates.add(cb.not(root.get("id").in(excludedIds)));
+            }
+
+            Join<Product, Brand> brandJoin = root.join("brand", JoinType.LEFT);
+            Join<Product, Category> categoryJoin = root.join("category", JoinType.LEFT);
+
+            List<Predicate> tokenPredicates = new ArrayList<>(tokens.size());
+            for (String token : tokens) {
+                String likePattern = "%" + token + "%";
+                Predicate matchProduct = cb.like(root.get("productNameUnaccent"), likePattern);
+                Predicate matchBrand = cb.and(
+                        cb.isNotNull(brandJoin.get("id")),
+                        cb.equal(brandJoin.get("isDeleted"), false),
+                        cb.like(cb.lower(brandJoin.get("brandNameUnaccent")), likePattern)
+                );
+                Predicate matchCategory = cb.and(
+                        cb.isNotNull(categoryJoin.get("id")),
+                        cb.equal(categoryJoin.get("isDeleted"), false),
+                        cb.like(cb.lower(categoryJoin.get("categoryNameUnaccent")), likePattern)
+                );
+                tokenPredicates.add(cb.or(matchProduct, matchBrand, matchCategory));
+            }
+            predicates.add(cb.or(tokenPredicates.toArray(new Predicate[0])));
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        List<Product> candidates = safeList(productRepository.findAll(spec));
+        if (candidates.isEmpty()) {
+            return List.of();
         }
 
-        return paginateRankedIds(new ArrayList<>(orderedIds), params.page(), params.size(), priceVisible);
+        Map<Long, Integer> matchCounts = new HashMap<>(candidates.size());
+        for (Product product : candidates) {
+            String searchableText = buildNormalizedSearchableText(product);
+            int count = 0;
+            for (String token : tokens) {
+                if (searchableText.contains(token)) {
+                    count++;
+                }
+            }
+            matchCounts.put(product.getId(), count);
+        }
+
+        List<Product> sorted = new ArrayList<>(candidates);
+        sorted.sort(Comparator
+                .comparingInt((Product p) -> matchCounts.getOrDefault(p.getId(), 0))
+                .reversed()
+                .thenComparing(Product::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(Product::getId));
+
+        return sorted.stream().map(Product::getId).toList();
+    }
+
+    private String buildNormalizedSearchableText(Product product) {
+        StringBuilder sb = new StringBuilder();
+        appendSearchablePart(sb, product.getProductNameUnaccent(), product.getProductName());
+        if (product.getBrand() != null && !Boolean.TRUE.equals(product.getBrand().getIsDeleted())) {
+            appendSearchablePart(sb, product.getBrand().getBrandNameUnaccent(), product.getBrand().getBrandName());
+        }
+        if (product.getCategory() != null && !Boolean.TRUE.equals(product.getCategory().getIsDeleted())) {
+            appendSearchablePart(sb, product.getCategory().getCategoryNameUnaccent(), product.getCategory().getCategoryName());
+        }
+        return sb.toString();
+    }
+
+    private void appendSearchablePart(StringBuilder sb, String unaccentValue, String fallbackValue) {
+        String value = (unaccentValue != null && !unaccentValue.isBlank())
+                ? unaccentValue.toLowerCase()
+                : VietnameseStringUtils.toUnaccentLowerCase(fallbackValue);
+        if (!value.isEmpty()) {
+            if (!sb.isEmpty()) {
+                sb.append(' ');
+            }
+            sb.append(value);
+        }
     }
 
     /**

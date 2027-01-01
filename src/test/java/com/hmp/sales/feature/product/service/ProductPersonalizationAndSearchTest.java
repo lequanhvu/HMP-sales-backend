@@ -263,9 +263,83 @@ class ProductPersonalizationAndSearchTest {
         assertEquals(20L, result.getContent().get(0).id());
     }
 
+    @Test
+    @DisplayName("Tìm kiếm theo keyword nhiều từ: ưu tiên 1 (cụm từ) -> ưu tiên 2 (cùng danh mục) -> ưu tiên 3 (từ đơn lẻ theo số từ khớp giảm dần)")
+    @SuppressWarnings("unchecked")
+    void searchProducts_withMultiWordKeyword_ranksTier1Tier2ThenTier3ByMatchCount() {
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+        when(productRepository.findActiveIdsByKeywordUnaccent("%ton lanh hoa sen%")).thenReturn(List.of(10L));
+        when(productRepository.findCategoryIdsByProductIds(List.of(10L))).thenReturn(List.of(99L));
+        when(productRepository.findActiveIdsByCategoryIdInExcludingIds(List.of(99L), List.of(10L)))
+                .thenReturn(List.of(11L));
+
+        // Tier 3 ứng viên: SP 102 khớp 2 từ ("ton", "hoa"), SP 101 chỉ khớp 1 từ ("lanh") -> 102 phải đứng trước 101
+        Product tier3OneWord = buildProductWithDetails(101L, "Ống kẽm lạnh", 88L, "Đông Á", "Thép hộp");
+        Product tier3TwoWords = buildProductWithDetails(102L, "Tôn màu", 88L, "Hòa Phát", "Phụ kiện hoa văn");
+        when(productRepository.findAll(any(Specification.class))).thenReturn(List.of(tier3OneWord, tier3TwoWords));
+
+        when(productRepository.findAllByIdInWithDetails(List.of(10L, 11L, 102L, 101L))).thenReturn(List.of(
+                tier3OneWord,
+                buildProduct(10L, "Tôn lạnh Hoa Sen", 99L),
+                tier3TwoWords,
+                buildProduct(11L, "Tôn Đông Á", 99L)
+        ));
+
+        ProductFilterParams params = new ProductFilterParams("Tôn lạnh Hoa Sen", null, null, null, "recommended", "asc", 0, 10);
+        Page<ProductSummaryResponse> result = productService.searchProducts(params);
+
+        assertEquals(List.of(10L, 11L, 102L, 101L),
+                result.getContent().stream().map(ProductSummaryResponse::id).toList());
+    }
+
+    @Test
+    @DisplayName("Tìm kiếm theo keyword không khớp cụm từ (Tier 1 rỗng): vẫn trả về kết quả Tier 3 chứa từ đơn lẻ")
+    @SuppressWarnings("unchecked")
+    void searchProducts_whenTier1Empty_returnsTier3SingleWordMatches() {
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+        when(productRepository.findActiveIdsByKeywordUnaccent("%ton lanh 5 song%")).thenReturn(List.of());
+
+        Product p1 = buildProductWithDetails(201L, "Tôn xốp", 55L, "Nam Kim", "Tôn");
+        Product p2 = buildProductWithDetails(202L, "Tôn lạnh 9 sóng", 55L, "Hoa Sen", "Tôn");
+        when(productRepository.findAll(any(Specification.class))).thenReturn(List.of(p1, p2));
+        when(productRepository.findAllByIdInWithDetails(List.of(202L, 201L))).thenReturn(List.of(p1, p2));
+
+        ProductFilterParams params = new ProductFilterParams("tôn lạnh 5 sóng", null, null, null, "recommended", "asc", 0, 10);
+        Page<ProductSummaryResponse> result = productService.searchProducts(params);
+
+        // p2 khớp 2 từ ("ton", "lanh"), p1 khớp 1 từ ("ton")
+        assertEquals(List.of(202L, 201L),
+                result.getContent().stream().map(ProductSummaryResponse::id).toList());
+        verify(productRepository, never()).findCategoryIdsByProductIds(any());
+    }
+
+    @Test
+    @DisplayName("Tìm kiếm theo keyword 1 từ: bỏ qua truy vấn Tier 3 để tránh dư thừa")
+    @SuppressWarnings("unchecked")
+    void searchProducts_withSingleWordKeyword_skipsTier3() {
+        when(permissionEvaluationService.hasPermission("PRODUCT_PRICE_VIEW")).thenReturn(true);
+        when(productRepository.findActiveIdsByKeywordUnaccent("%ton%")).thenReturn(List.of(10L));
+        when(productRepository.findCategoryIdsByProductIds(List.of(10L))).thenReturn(List.of(99L));
+        when(productRepository.findActiveIdsByCategoryIdInExcludingIds(List.of(99L), List.of(10L)))
+                .thenReturn(List.of());
+        when(productRepository.findAllByIdInWithDetails(List.of(10L))).thenReturn(List.of(
+                buildProduct(10L, "Tôn Hoa Sen", 99L)
+        ));
+
+        ProductFilterParams params = new ProductFilterParams("tôn", null, null, null, "recommended", "asc", 0, 10);
+        Page<ProductSummaryResponse> result = productService.searchProducts(params);
+
+        assertEquals(List.of(10L), result.getContent().stream().map(ProductSummaryResponse::id).toList());
+        verify(productRepository, never()).findAll(any(Specification.class));
+    }
+
     private Product buildProduct(Long id, String name, Long categoryId) {
-        Category cat = Category.builder().id(categoryId).categoryName("Tôn lợp").build();
-        Brand brand = Brand.builder().id(1L).brandName("Hoa Sen").build();
+        return buildProductWithDetails(id, name, categoryId, "Hoa Sen", "Tôn lợp");
+    }
+
+    private Product buildProductWithDetails(Long id, String name, Long categoryId, String brandName, String categoryName) {
+        Category cat = Category.builder().id(categoryId).categoryName(categoryName).build();
+        Brand brand = Brand.builder().id(1L).brandName(brandName).build();
         return Product.builder()
                 .id(id)
                 .productName(name)

@@ -613,7 +613,7 @@ Khi `sortBy=recommended` (mặc định):
 - Nếu không truyền `productName`, `categoryName`, `brandId`:
   - User đã đăng nhập có lịch sử: `Tìm kiếm gần nhất -> Đặt hàng gần nhất -> Sản phẩm khác` (khử trùng lặp, giữ hạng cao nhất).
   - Khách vãng lai / user mới: `Sản phẩm nổi bật -> Mua nhiều nhất -> Sản phẩm khác` (khử trùng lặp).
-- Nếu có `productName`: `Sản phẩm khớp từ khóa -> Sản phẩm cùng danh mục` (khử trùng lặp).
+- Nếu có `productName`: `Sản phẩm khớp nguyên cụm từ khóa -> Sản phẩm cùng danh mục -> Sản phẩm chứa các từ đơn lẻ trong từ khóa (xếp theo số từ khớp giảm dần)` (khử trùng lặp).
 
 Business requirements support filtering by product name, category, and product status, and sorting by time and price.
 
